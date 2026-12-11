@@ -27,9 +27,9 @@ public sealed class PdfPageRenderer : IDisposable
     {
         string name = Path.GetFileName(path);
         if (Directory.Exists(path))
-            return $"'{name}' is a folder. Choose a PDF file.";
+            return Strings.IsFolder(name);
         if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            return $"'{name}' is not a PDF file. Only PDF files can be printed.";
+            return Strings.NotPdf(name);
 
         try
         {
@@ -38,11 +38,11 @@ public sealed class PdfPageRenderer : IDisposable
             var head = new byte[1024];
             int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
             if (head.AsSpan(0, read).IndexOf("%PDF-"u8) < 0)
-                return $"'{name}' has a .pdf name, but its content is not a PDF document.";
+                return Strings.NotPdfContent(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"Could not read '{name}': {ex.Message}";
+            return Strings.CouldNotRead(name, ex.Message);
         }
         return null;
     }

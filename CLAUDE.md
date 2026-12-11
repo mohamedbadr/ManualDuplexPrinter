@@ -23,6 +23,7 @@ There are no test projects or lint configuration. Verification is the manual che
 - `MainForm.cs`: the whole UI (built in code in `BuildLayout()`, no designer file; keep it that way) and the job flow in `RunJobAsync`: front pass, wait for flip (`_flipGate`), back pass.
 - `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The plan assumes the last sheet printed is fed first on pass 2, so English odd counts start pass 2 with `DuplexPlan.Blank`. `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`; `AppSettings.cs` keeps the remembered language and printer in `settings.json` beside it.
 - `PrintQueue.cs`: reads a job's status from the selected printer's Windows queue (`winspool.drv`); `MainForm.FollowQueueAsync` waits on it after each pass. It must stay printer-independent.
+- `Strings.cs`: all on-screen text, English and Arabic. `Dialogs.cs`: use it instead of `MessageBox`. `MainForm.ApplyInterfaceLanguage` sets texts and right-to-left layout.
 - `PdfPageRenderer.cs`: the only code that touches the PDF engine (`Windows.Data.Pdf`). It is why the target framework is `net10.0-windows10.0.19041.0`.
 
 Threading: `PrintDocument.Print()` runs and blocks on the UI thread, including the `PrintPage` handler, so the window is unresponsive while a pass is sent. `RenderPage` blocks on a `Task.Run` so WinRT async never needs the UI thread. There are deliberately no Pause or Stop buttons (the user had them removed). If printing moves off the UI thread, all control updates must be marshalled.
@@ -33,7 +34,7 @@ Resume is per pass: state is saved when a pass has been handed to the queue, and
 
 - Keep non-UI logic in `DuplexPlan`, `PdfPageRenderer` or `PrintQueue`.
 - The flip prompt must stay blocking so pass 2 cannot start by accident.
-- UI is English only; the Arabic choice affects page order only.
+- The interface language (English or Arabic) and the document language are independent; the document language affects page order only. Add every new text to `Strings` in both languages.
 - When behavior changes, update both `src/ManualDuplexPrinter/README.md` (user-facing) and `docs/DOCUMENTATION.md`.
 - Do not implement the enhancements in documentation section 8 without asking.
 

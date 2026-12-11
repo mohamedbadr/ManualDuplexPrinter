@@ -17,8 +17,8 @@ public sealed class PreviewForm : Form
     private readonly Label _backLabel = new() { AutoSize = true, Anchor = AnchorStyles.None };
     private readonly PictureBox _frontBox = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom };
     private readonly PictureBox _backBox = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom };
-    private readonly Button _previousButton = new() { Text = "< Previous sheet", AutoSize = true };
-    private readonly Button _nextButton = new() { Text = "Next sheet >", AutoSize = true };
+    private readonly Button _previousButton = new() { Text = Strings.PreviousSheet, AutoSize = true };
+    private readonly Button _nextButton = new() { Text = Strings.NextSheet, AutoSize = true };
     private readonly Label _sheetLabel = new() { AutoSize = true, Padding = new Padding(12, 8, 12, 0) };
 
     private int _index;
@@ -29,7 +29,10 @@ public sealed class PreviewForm : Form
         _paper = paper;
         _sheets = plan.Sheets();
 
-        Text = "Preview";
+        Text = Strings.Preview;
+        // In Arabic the front is on the right and "next" is on the left.
+        RightToLeft = Strings.Arabic ? RightToLeft.Yes : RightToLeft.No;
+        RightToLeftLayout = Strings.Arabic;
         Size = new Size(920, 760);
         MinimumSize = new Size(600, 480);
         StartPosition = FormStartPosition.CenterParent;
@@ -51,8 +54,7 @@ public sealed class PreviewForm : Form
 
         var note = new Label
         {
-            Text = "Assumes the sheet printed last in pass 1 is fed first in pass 2. " +
-                   "The preview cannot show whether your printer turns the back side upside down.",
+            Text = Strings.PreviewNote,
             AutoSize = true,
             Anchor = AnchorStyles.None,
             MaximumSize = new Size(800, 0),
@@ -77,12 +79,12 @@ public sealed class PreviewForm : Form
         _index = index;
         var (front, back) = _sheets[index];
 
-        _frontLabel.Text = $"Front: page {front}";
-        _backLabel.Text = back == DuplexPlan.Blank ? "Back: blank" : $"Back: page {back}";
+        _frontLabel.Text = Strings.FrontPage(front);
+        _backLabel.Text = Strings.BackPage(back);
         Replace(_frontBox, RenderSide(front));
         Replace(_backBox, RenderSide(back));
 
-        _sheetLabel.Text = $"Sheet {index + 1} of {_sheets.Count}";
+        _sheetLabel.Text = Strings.SheetNumber(index + 1, _sheets.Count);
         _previousButton.Enabled = index > 0;
         _nextButton.Enabled = index < _sheets.Count - 1;
     }

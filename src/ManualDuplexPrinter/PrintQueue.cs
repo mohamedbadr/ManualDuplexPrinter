@@ -27,20 +27,21 @@ public static class PrintQueue
         JobPrinting = 0x10, JobOffline = 0x20, JobPaperOut = 0x40, JobPrinted = 0x80,
         JobDeleted = 0x100, JobBlocked = 0x200, JobUserIntervention = 0x400, JobComplete = 0x1000;
 
-    private static readonly (uint Flag, string Text)[] PrinterProblems =
+    // PRINTER_STATUS_* flags. The text is looked up when used, so it follows the interface language.
+    private static readonly (uint Flag, Func<string> Text)[] PrinterProblems =
     {
-        (0x8, "paper jam"),
-        (0x10, "out of paper"),
-        (0x40, "paper problem"),
-        (0x20, "waiting for manual feed"),
-        (0x40000, "out of toner"),
-        (0x400000, "cover open"),
-        (0x800, "output tray full"),
-        (0x80, "printer offline"),
-        (0x1000, "printer not available"),
-        (0x1, "printer paused"),
-        (0x100000, "printer needs attention"),
-        (0x2, "printer error"),
+        (0x8, () => Strings.PaperJam),
+        (0x10, () => Strings.OutOfPaper),
+        (0x40, () => Strings.PaperProblem),
+        (0x20, () => Strings.ManualFeed),
+        (0x40000, () => Strings.OutOfToner),
+        (0x400000, () => Strings.CoverOpen),
+        (0x800, () => Strings.TrayFull),
+        (0x80, () => Strings.Offline),
+        (0x1000, () => Strings.NotAvailable),
+        (0x1, () => Strings.PrinterPaused),
+        (0x100000, () => Strings.NeedsAttention),
+        (0x2, () => Strings.PrinterError),
     };
 
     /// <summary>
@@ -73,7 +74,7 @@ public static class PrintQueue
                     var problems = Problems(job.Status, PrinterStatus(printer));
                     return new QueueJob(
                         StateOf(job.Status),
-                        problems.Count > 0 ? string.Join(", ", problems)
+                        problems.Count > 0 ? string.Join(Strings.ListSeparator, problems)
                             : Activity(job.Status, Marshal.PtrToStringUni(job.StatusText)),
                         problems.Count > 0,
                         (int)job.PagesPrinted,
@@ -103,22 +104,22 @@ public static class PrintQueue
     /// <summary>What is holding the job up, if anything.</summary>
     private static List<string> Problems(uint job, uint printer)
     {
-        var problems = PrinterProblems.Where(p => (printer & p.Flag) != 0).Select(p => p.Text).ToList();
-        if ((job & JobPaperOut) != 0) problems.Add("out of paper");
-        if ((job & JobOffline) != 0) problems.Add("printer offline");
-        if ((job & JobPaused) != 0) problems.Add("job paused");
-        if ((job & JobUserIntervention) != 0) problems.Add("printer needs attention");
-        if ((job & JobBlocked) != 0) problems.Add("job blocked");
-        if ((job & JobError) != 0) problems.Add("job error");
+        var problems = PrinterProblems.Where(p => (printer & p.Flag) != 0).Select(p => p.Text()).ToList();
+        if ((job & JobPaperOut) != 0) problems.Add(Strings.OutOfPaper);
+        if ((job & JobOffline) != 0) problems.Add(Strings.Offline);
+        if ((job & JobPaused) != 0) problems.Add(Strings.JobPaused);
+        if ((job & JobUserIntervention) != 0) problems.Add(Strings.NeedsAttention);
+        if ((job & JobBlocked) != 0) problems.Add(Strings.JobBlocked);
+        if ((job & JobError) != 0) problems.Add(Strings.JobError);
         return problems.Distinct().ToList();
     }
 
     private static string Activity(uint job, string driverText)
     {
         if (!string.IsNullOrWhiteSpace(driverText)) return driverText.Trim();
-        if ((job & JobPrinting) != 0) return "printing";
-        if ((job & JobSpooling) != 0) return "preparing";
-        return "waiting in the queue";
+        if ((job & JobPrinting) != 0) return Strings.Printing;
+        if ((job & JobSpooling) != 0) return Strings.Preparing;
+        return Strings.Queued;
     }
 
     private static uint PrinterStatus(IntPtr printer)

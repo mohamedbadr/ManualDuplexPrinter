@@ -18,11 +18,16 @@ odd pages first, asks you to flip the stack, then prints the even pages.
    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
    ```
 
+## Interface language
+Choose **English** or **العربية** at the top of the window. It changes the app's labels and
+messages only, and is remembered. It is separate from the language of the document you print.
+The Windows "Printing" box and some system messages stay in the Windows language.
+
 ## How a job runs
 1. **Browse** for a PDF, or drag one onto the dashed drop area (anywhere on the window works). The page count is detected automatically.
    Only PDF files are accepted, one at a time.
-2. Choose **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
-   The app remembers your language and printer for next time.
+2. Choose the **document language**: **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
+   The app remembers it, and your printer, for next time.
 3. Check the printer, paper, copies, and **Pages to print** (lower it to correct the count).
 4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
 5. **Start job**. You confirm once, then:
@@ -44,6 +49,8 @@ odd pages first, asks you to flip the stack, then prints the even pages.
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
+| `Strings.cs` | All on-screen text in English and Arabic |
+| `Dialogs.cs` | Message dialogs in the interface language |
 | `Program.cs` | Entry point |
 
 ## Notes and limits
@@ -60,7 +67,6 @@ odd pages first, asks you to flip the stack, then prints the even pages.
   leaving the queue means Windows has sent it, so check that all sheets are out before flipping.
   If a stuck job disappears from the queue, the app asks whether it printed.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
-- The UI is English only. Arabic text in the UI is not included.
 - Page count can only be lowered below the detected total, not raised.
 - Saved progress (`job-state.json`) and your remembered choices (`settings.json`) are stored in
   `%LOCALAPPDATA%\ManualDuplexPrinter\`.

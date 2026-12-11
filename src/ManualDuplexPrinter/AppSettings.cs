@@ -5,8 +5,11 @@ namespace ManualDuplexPrinter;
 /// <summary>Choices remembered between runs of the app.</summary>
 public sealed class AppSettings
 {
+    /// <summary>Language of the document being printed (affects page order).</summary>
     public bool Arabic { get; set; } = true;
     public string Printer { get; set; }
+    /// <summary>Language of the app's own labels and messages.</summary>
+    public bool ArabicInterface { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

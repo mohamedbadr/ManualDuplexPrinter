@@ -1,0 +1,226 @@
+namespace ManualDuplexPrinter;
+
+/// <summary>
+/// Every text the app shows, in English and Arabic. This is the language of the interface
+/// only; the language of the document being printed is a separate choice.
+/// </summary>
+public static class Strings
+{
+    /// <summary>True to show the interface in Arabic.</summary>
+    public static bool Arabic { get; set; }
+
+    private static string L(string english, string arabic) => Arabic ? arabic : english;
+
+    private static string YesNo(bool value) => value ? L("yes", "نعم") : L("no", "لا");
+
+    // ---- Main window -----------------------------------------------------
+    public static string AppTitle => L("Manual Duplex Printer", "الطباعة اليدوية على الوجهين");
+    public static string InterfaceLabel => L("Interface:", "لغة الواجهة:");
+    public static string PdfFileLabel => L("PDF file:", "ملف PDF:");
+    public static string DocumentLanguageLabel => L("Document language:", "لغة المستند:");
+    public static string PageOrderLabel => L("Page order:", "ترتيب الصفحات:");
+    public static string PrinterLabel => L("Printer:", "الطابعة:");
+    public static string PaperSizeLabel => L("Paper size:", "حجم الورق:");
+    public static string CopiesLabel => L("Copies per side:", "النسخ لكل وجه:");
+    public static string PagesLabel => L("Pages to print:", "عدد الصفحات:");
+    public static string SettingsLabel => L("Current settings:", "الإعدادات الحالية:");
+    public static string ActionsLabel => L("Actions:", "الإجراءات:");
+    public static string StatusLabel => L("Status:", "الحالة:");
+    public static string ProgressLabel => L("Progress:", "التقدم:");
+
+    public static string Browse => L("Browse...", "استعراض...");
+    public static string English => L("English", "الإنجليزية");
+    public static string ArabicDocument => L("Arabic (right-to-left)", "العربية (من اليمين إلى اليسار)");
+    public static string ReverseOrder => L("Reverse page order (Arabic default; check with Preview)",
+        "عكس ترتيب الصفحات (الافتراضي للعربية؛ تحقق بالمعاينة)");
+    public static string StartJob => L("Start job", "بدء الطباعة");
+    public static string Preview => L("Preview", "معاينة");
+    public static string Continue => L("Continue (stack flipped)", "متابعة (قلبت الورق)");
+    public static string Reset => L("Reset", "إعادة ضبط");
+
+    public static string DropRelease => L("Release to open the PDF", "أفلت لفتح الملف");
+    public static string DropHint => L("Drag and drop a PDF here, or click Browse", "اسحب ملف PDF وأفلته هنا، أو اضغط استعراض");
+    public static string DropReplace => L("Drop another PDF here to replace this one", "أفلت ملف PDF آخر هنا لاستبدال الحالي");
+
+    public static string OpenPdfFirst => L("(open a PDF first)", "(افتح ملف PDF أولاً)");
+    public static string PagesDetected(int count) => L($"detected {count} page(s). Lower this if you want fewer.",
+        $"عدد صفحات الملف: {count}. قلّل العدد إن أردت طباعة أقل.");
+
+    public static string Summary(string printer, string paper, int copies, bool reversed, int total, string front, string back) => L(
+        $"Printer: {printer}   |   Paper: {paper}   |   Copies per side: {copies}   |   Order: {Order(reversed)}\n" +
+        $"Flip: long edge (manual)   |   Pages: {total}\n" +
+        $"Pass 1 (front): {front}\n" +
+        $"Pass 2 (back):  {back}",
+        $"الطابعة: {printer}   |   الورق: {paper}   |   النسخ لكل وجه: {copies}   |   الترتيب: {Order(reversed)}\n" +
+        $"القلب: على الحافة الطويلة (يدوي)   |   الصفحات: {total}\n" +
+        $"المرحلة 1 (الوجه): {front}\n" +
+        $"المرحلة 2 (الظهر): {back}");
+
+    private static string Order(bool reversed) =>
+        reversed ? L("reversed (Arabic)", "معكوس (عربي)") : L("standard (English)", "عادي (إنجليزي)");
+
+    public static string None => L("(none)", "(لا يوجد)");
+    public static string Blank => L("blank", "فارغة");
+    public static string ListSeparator => L(", ", "، ");
+    public static string PageTotal(int count) => L($"({count} pages)", $"(عدد الصفحات: {count})");
+
+    // ---- Status and log --------------------------------------------------
+    public static string Idle => L("Idle", "في الانتظار");
+    public static string Welcome => L(
+        "Ready. Browse for a PDF, or drag one onto this window. The printer's own duplex option is not used; pages are split by this app.",
+        "جاهز. اختر ملف PDF أو اسحبه إلى هذه النافذة. لا تُستخدم خاصية الطباعة على الوجهين في الطابعة؛ التطبيق هو الذي يقسم الصفحات.");
+    public static string ReadingPdf => L("Reading PDF...", "جارٍ قراءة الملف...");
+    public static string DetectedLog(int count, string file) => L(
+        $"Detected {count} page(s) in {file}. Confirm the page count before starting.",
+        $"عدد الصفحات في {file}: {count}. تأكد من العدد قبل البدء.");
+    public static string ReadyToStart => L("Ready. Confirm settings, check Preview, then Start job.",
+        "جاهز. راجع الإعدادات والمعاينة ثم ابدأ الطباعة.");
+    public static string CouldNotOpen => L("Could not open the PDF.", "تعذر فتح الملف.");
+    public static string CouldNotOpenBecause(string error) => L($"Could not open the PDF: {error}", $"تعذر فتح الملف: {error}");
+    public static string CouldNotPreview(string error) => L($"Could not show the preview: {error}", $"تعذر عرض المعاينة: {error}");
+
+    // ---- Refused files ---------------------------------------------------
+    public static string IsFolder(string name) => L($"'{name}' is a folder. Choose a PDF file.", $"«{name}» مجلد. اختر ملف PDF.");
+    public static string NotPdf(string name) => L($"'{name}' is not a PDF file. Only PDF files can be printed.",
+        $"«{name}» ليس ملف PDF. يمكن طباعة ملفات PDF فقط.");
+    public static string NotPdfContent(string name) => L($"'{name}' has a .pdf name, but its content is not a PDF document.",
+        $"«{name}» ينتهي بـ ‎.pdf لكن محتواه ليس مستند PDF.");
+    public static string CouldNotRead(string name, string error) => L($"Could not read '{name}': {error}", $"تعذرت قراءة «{name}»: {error}");
+    public static string OneAtATime => L("Drop one PDF file at a time.", "أفلت ملف PDF واحداً في كل مرة.");
+
+    // ---- Dialogs ---------------------------------------------------------
+    public static string Yes => L("Yes", "نعم");
+    public static string No => L("No", "لا");
+    public static string Ok => L("OK", "موافق");
+    public static string Cancel => L("Cancel", "إلغاء");
+
+    public static string CloseTitle => L("Close", "إغلاق");
+    public static string CloseAtFlip => L("The back sides are not printed yet. Close anyway? You can resume later.",
+        "لم تُطبع ظهور الأوراق بعد. هل تريد الإغلاق؟ يمكنك المتابعة لاحقاً.");
+    public static string CloseWhilePrinting => L("The printer has not finished this pass. Close anyway? What was already sent keeps printing.",
+        "لم تنتهِ الطابعة من هذه المرحلة. هل تريد الإغلاق؟ ما أُرسل إليها سيستمر في الطباعة.");
+    public static string ResetAtFlip => L("The back sides are not printed yet. Reset anyway? You can resume later.",
+        "لم تُطبع ظهور الأوراق بعد. هل تريد إعادة الضبط؟ يمكنك المتابعة لاحقاً.");
+    public static string ResetWhilePrinting => L("The printer has not finished this pass. Reset anyway? What was already sent keeps printing.",
+        "لم تنتهِ الطابعة من هذه المرحلة. هل تريد إعادة الضبط؟ ما أُرسل إليها سيستمر في الطباعة.");
+    public static string ResetQuestion => L(
+        "Reset the app? The chosen file and the settings on screen are cleared. Your languages and printer are kept.",
+        "هل تريد إعادة ضبط التطبيق؟ سيُمسح الملف المختار والإعدادات الظاهرة. تبقى اللغات والطابعة كما هي.");
+
+    public static string CannotOpenTitle => L("Cannot open file", "تعذر فتح الملف");
+    public static string ChooseFileTitle => L("Choose a PDF to print", "اختر ملف PDF للطباعة");
+    public static string FileFilter => L("PDF files", "ملفات PDF") + " (*.pdf)|*.pdf";
+    public static string NothingTitle => L("Nothing to print", "لا يوجد ما يُطبع");
+    public static string ChooseFirst => L("Choose a PDF first.", "اختر ملف PDF أولاً.");
+    public static string SettingsTitle => L("Settings", "الإعدادات");
+    public static string SelectPrinter => L("Select a printer and paper size.", "اختر الطابعة وحجم الورق.");
+
+    public static string ConfirmTitle => L("Confirm job", "تأكيد الطباعة");
+    public static string ConfirmJob(int total, string file, string printer, string front, string back) => L(
+        $"Print {total} page(s) of {file} on '{printer}'?\n\n" +
+        $"Pass 1 (front sides): {front}\n" +
+        $"Pass 2 (back sides, after you flip the stack): {back}",
+        $"طباعة {file} على «{printer}»، عدد الصفحات: {total}؟\n\n" +
+        $"المرحلة 1 (وجوه الأوراق): {front}\n" +
+        $"المرحلة 2 (ظهور الأوراق، بعد قلبها): {back}");
+
+    public static string ResumeTitle => L("Resume previous job", "متابعة طباعة سابقة");
+    public static string ResumeQuestion(bool frontDone, bool backDone) => L(
+        $"An unfinished job for this file was found.\n\nFront sides done: {YesNo(frontDone)}\n" +
+        $"Back sides done: {YesNo(backDone)}\n\nResume it? (No starts over.)",
+        $"توجد طباعة غير مكتملة لهذا الملف.\n\nاكتملت الوجوه: {YesNo(frontDone)}\n" +
+        $"اكتملت الظهور: {YesNo(backDone)}\n\nهل تريد متابعتها؟ (اختيار «لا» يبدأ من جديد.)");
+
+    // ---- The job ---------------------------------------------------------
+    public static string FrontPass => L("Pass 1 (front)", "المرحلة 1 (الوجه)");
+    public static string BackPass => L("Pass 2 (back)", "المرحلة 2 (الظهر)");
+
+    public static string JobStarted(int total, string printer, string paper, int copies, bool reversed) => L(
+        $"Job started: {total} page(s), printer '{printer}', paper {paper}, {copies} copy(ies) per side, order {Order(reversed)}.",
+        $"بدأت الطباعة: الصفحات {total}، الطابعة «{printer}»، الورق {paper}، النسخ لكل وجه {copies}، الترتيب {Order(reversed)}.");
+    public static string FrontPassStart(string pages) => L($"Pass 1 of 2: front sides. Pages: {pages}",
+        $"المرحلة 1 من 2: وجوه الأوراق. الصفحات: {pages}");
+    public static string BackPassStart(string pages) => L($"Pass 2 of 2: back sides. Pages: {pages}",
+        $"المرحلة 2 من 2: ظهور الأوراق. الصفحات: {pages}");
+    public static string FrontPassFinished => L("Pass 1 finished.", "انتهت المرحلة 1.");
+    public static string BackPassFinished => L("Pass 2 finished.", "انتهت المرحلة 2.");
+    public static string FlipInstruction(int sheets) => L(
+        $"When all {sheets} sheet(s) are out, turn the stack over along the long edge and reload it. Then click Continue.",
+        $"بعد خروج جميع الأوراق (عددها {sheets})، اقلب الرزمة على الحافة الطويلة وأعد وضعها، ثم اضغط «متابعة».");
+    public static string Finished => L("Finished. All pages were sent to the printer.", "انتهى. أُرسلت جميع الصفحات إلى الطابعة.");
+    public static string JobComplete => L("Job complete.", "اكتملت الطباعة.");
+    public static string Cancelled(bool frontSaved) => frontSaved
+        ? L("Cancelled. Pass 1 is saved; start the same file again to resume.",
+            "أُلغيت. المرحلة 1 محفوظة؛ ابدأ الملف نفسه من جديد للمتابعة.")
+        : L("Cancelled. Nothing was saved; start again to reprint.",
+            "أُلغيت. لم يُحفظ شيء؛ ابدأ من جديد لإعادة الطباعة.");
+    public static string Error(string error) => L($"Error: {error}", $"خطأ: {error}");
+
+    public static string NoPages(string pass) => L($"{pass}: no pages to print.", $"{pass}: لا توجد صفحات للطباعة.");
+    public static string PrintingSide(string pass, int page, int number, int count)
+    {
+        string what = page == DuplexPlan.Blank ? L("a blank side", "وجه فارغ") : L($"page {page}", $"الصفحة {page}");
+        return L($"{pass}: printing {what} ({number} of {count})", $"{pass}: تُطبع {what} ({number} من {count})");
+    }
+    public static string SentToQueue(string pass, int count) => L($"{pass}: sent {count} page(s) to the print queue.",
+        $"{pass}: أُرسلت الصفحات إلى قائمة الطباعة، وعددها {count}.");
+
+    // ---- The print queue -------------------------------------------------
+    public static string CannotReadQueue(string pass, string error) => L(
+        $"{pass}: cannot read the print queue ({error}). Check the printer yourself.",
+        $"{pass}: تعذرت قراءة قائمة الطباعة ({error}). تحقق من الطابعة بنفسك.");
+    public static string CheckPrinterTitle => L("Check the printer", "تحقق من الطابعة");
+    public static string DidItPrint(string pass, string status) => L(
+        $"{pass}: the job left the print queue while the printer reported \"{status}\".\n\n" +
+        "Did all the sheets of this pass print? Choose No if the job was deleted.",
+        $"{pass}: خرجت المهمة من قائمة الطباعة بينما كانت حالة الطابعة «{status}».\n\n" +
+        "هل طُبعت جميع أوراق هذه المرحلة؟ اختر «لا» إذا حُذفت المهمة.");
+    public static string YouAnswered(string pass, bool printed) => printed
+        ? L($"{pass}: you answered that the pass printed.", $"{pass}: أجبت بأن المرحلة طُبعت.")
+        : L($"{pass}: you answered that the pass did not print.", $"{pass}: أجبت بأن المرحلة لم تُطبع.");
+    public static string LeftQueue(string pass) => L($"{pass}: the job has left the print queue.", $"{pass}: خرجت المهمة من قائمة الطباعة.");
+    public static string DeletedFromQueue(string pass) => L($"{pass}: the job was deleted from the print queue.",
+        $"{pass}: حُذفت المهمة من قائمة الطباعة.");
+    public static string QueueReports(string pass, string status) => L($"{pass}: printer queue reports \"{status}\".",
+        $"{pass}: حالة الطابعة «{status}».");
+    public static string PagesReported(string pass, string status, int printed, int total) => L(
+        $"{pass}: {status}, {printed} of {total} page(s) reported printed.",
+        $"{pass}: {status}، طُبع {printed} من {total} حسب الطابعة.");
+    public static string WaitingForPrinter(string pass, string status) => L($"{pass}: waiting for the printer ({status}).",
+        $"{pass}: في انتظار الطابعة ({status}).");
+    public static string WaitingForFlip => L("Waiting for you to flip the stack.", "في انتظار قلب الورق.");
+    public static string FlipConfirmed => L("Flip confirmed. Starting pass 2.", "تم تأكيد القلب. تبدأ المرحلة 2.");
+
+    public static string PaperJam => L("paper jam", "انحشار ورق");
+    public static string OutOfPaper => L("out of paper", "نفد الورق");
+    public static string PaperProblem => L("paper problem", "مشكلة في الورق");
+    public static string ManualFeed => L("waiting for manual feed", "في انتظار التغذية اليدوية");
+    public static string OutOfToner => L("out of toner", "نفد الحبر");
+    public static string CoverOpen => L("cover open", "الغطاء مفتوح");
+    public static string TrayFull => L("output tray full", "درج الإخراج ممتلئ");
+    public static string Offline => L("printer offline", "الطابعة غير متصلة");
+    public static string NotAvailable => L("printer not available", "الطابعة غير متاحة");
+    public static string PrinterPaused => L("printer paused", "الطابعة متوقفة مؤقتاً");
+    public static string NeedsAttention => L("printer needs attention", "الطابعة تحتاج إلى تدخل");
+    public static string PrinterError => L("printer error", "خطأ في الطابعة");
+    public static string JobPaused => L("job paused", "المهمة متوقفة مؤقتاً");
+    public static string JobBlocked => L("job blocked", "المهمة محجوبة");
+    public static string JobError => L("job error", "خطأ في المهمة");
+    public static string Printing => L("printing", "جارٍ الطباعة");
+    public static string Preparing => L("preparing", "جارٍ التحضير");
+    public static string Queued => L("waiting in the queue", "في قائمة الانتظار");
+
+    // ---- Preview window --------------------------------------------------
+    public static string PreviewNote => L(
+        "Assumes the sheet printed last in pass 1 is fed first in pass 2. " +
+        "The preview cannot show whether your printer turns the back side upside down.",
+        "تفترض المعاينة أن آخر ورقة طُبعت في المرحلة 1 تُسحب أولاً في المرحلة 2. " +
+        "ولا يمكنها إظهار ما إذا كانت طابعتك تطبع الظهر مقلوباً رأساً على عقب.");
+    public static string PreviousSheet => L("< Previous sheet", "الورقة السابقة");
+    public static string NextSheet => L("Next sheet >", "الورقة التالية");
+    public static string FrontPage(int page) => L($"Front: page {page}", $"الوجه: الصفحة {page}");
+    public static string BackPage(int page) => page == DuplexPlan.Blank
+        ? L("Back: blank", "الظهر: فارغ")
+        : L($"Back: page {page}", $"الظهر: الصفحة {page}");
+    public static string SheetNumber(int number, int count) => L($"Sheet {number} of {count}", $"الورقة {number} من {count}");
+}

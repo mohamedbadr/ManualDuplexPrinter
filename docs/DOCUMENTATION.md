@@ -38,8 +38,9 @@ hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings
 - Reset the window to its startup state. (Pause and Stop were removed, see below.)
 - Remember the last language and printer. Arabic is the default.
 
-**Language:** the user communicates in Arabic and English. The **UI is English only** for now.
-The Arabic language choice affects **page order only**. The user confirmed this choice.
+**Language:** the user communicates in Arabic and English. There are **two independent choices**:
+the **interface language** (labels and messages, English or Arabic) and the **document language**,
+which affects **page order only**.
 
 **Explicit user requirements (verbatim intent):**
 
@@ -60,6 +61,8 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 - "in the UI make anything to inform the user that he can drop the file"
 - Show the print queue's status and page count while printing, "genrally applicable to all printers
   according to the selected printer"
+- "localizre the app, add option to show the label in Arabic, it's unrelated tot he langiage of the
+  printed document"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -95,6 +98,8 @@ The Arabic language choice affects **page order only**. The user confirmed this 
     ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
+    ├── Strings.cs                   # Every on-screen text, English and Arabic side by side
+    ├── Dialogs.cs                   # Message dialogs with localized buttons and right-to-left layout
     └── README.md                    # User-facing build and usage notes
 ```
 
@@ -260,10 +265,11 @@ match, and the order flag matches.
 
 | Field | Type | Purpose |
 |---|---|---|
-| `_fileBox` | TextBox (read-only) | Shows the chosen PDF path |
+| `_interfaceCombo` | ComboBox | Interface language: English or العربية. Disabled during a job |
+| `_fileBox` | TextBox (read-only) | Shows the chosen PDF path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
-| `_englishRadio` / `_arabicRadio` | RadioButton | Language choice (Arabic by default). Arabic sets `_reverseCheck` |
+| `_englishRadio` / `_arabicRadio` | RadioButton | Document language (Arabic by default). Arabic sets `_reverseCheck` |
 | `_reverseCheck` | CheckBox | "Reverse page order". Drives `DuplexPlan.Build` |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
 | `_paperCombo` | ComboBox (DisplayMember = `PaperName`) | Paper sizes for the selected printer; A4 preferred |
@@ -293,6 +299,19 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
   `%LOCALAPPDATA%\ManualDuplexPrinter\settings.json`. Nothing is written while `_starting`.
 - `ResetToStartup()` runs at launch and on Reset, so both give the same state. It reloads the
   remembered choices and does not delete the saved job.
+
+### 6.2.1 Interface language
+
+- All texts come from `Strings` (`Strings.Arabic` selects the language). Do not write literal
+  on-screen text elsewhere. A hand-written class is used instead of `.resx`, so both languages sit
+  together and a missing text is a compile error.
+- `ApplyInterfaceLanguage()` re-sets every text and mirrors the window (`RightToLeft` and
+  `RightToLeftLayout`). It runs at startup and when `_interfaceCombo` changes. Lines already in
+  the log stay in the language they were written in.
+- Use `Dialogs`, not `MessageBox`: `MessageBox` buttons follow the Windows display language.
+- The choice is saved as `ArabicInterface` in `settings.json`. English is the default.
+- Not translated, because Windows or the driver supplies them: the file-open dialog's own
+  controls, the "Printing" box, error messages from exceptions, and driver status text.
 
 ### 6.3 Job entry points
 
@@ -363,7 +382,7 @@ healthy job deleted so quickly that it is never seen as deleting counts as print
 | 3 | `Print()` blocks the UI thread | The window does not respond while a pass is sent; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
 | 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
-| 7 | UI is English only | Arabic users see English labels | Add resources and `RightToLeft` for Arabic |
+| 7 | Some system texts are not translated | The "Printing" box, file dialog controls and error details may be in English | Replace the print status box with an own one |
 | 8 | No Word (.docx) support | Not requested | Would require Word automation or a converter |
 | 9 | No printer capability checks | Choosing an unsupported paper size fails at print time | Validate with `PrinterSettings.IsValid` and `PaperSizes` |
 | 10 | No automated tests | Regressions are not caught | Extract `DuplexPlan` tests (pure logic) first |
@@ -378,7 +397,6 @@ healthy job deleted so quickly that it is never seen as deleting counts as print
 
 - Page-level resume (store `LastPrintedPage` per pass).
 - Short-edge flip option.
-- Arabic UI with `RightToLeft` and Arabic labels.
 - Remember last file and settings (store in `JobState` or a separate settings file).
 - Print a test sheet with alignment marks.
 - Use `PrinterSettings.Duplex` detection to warn if the printer supports duplex.
@@ -412,7 +430,8 @@ single self-contained exe and is optional.
 12. Drag a PDF onto the window: it opens. Drag a text file, a renamed non-PDF and two files: each is refused with a message. Dragging during a job shows the "not allowed" cursor.
 13. Pause the printer's queue, then start a job. The status shows the pause, no flip prompt appears, and resuming the queue lets the job continue.
 14. Delete a paused job from the queue. The app asks whether it printed; answering No marks the pass as not done.
-15. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+15. Choose العربية under Interface: the window is mirrored, labels, dialogs and preview are Arabic, and the document language, file, printer and paper are unchanged. Reopen the app: Arabic is still shown.
+16. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 
@@ -438,8 +457,8 @@ single self-contained exe and is optional.
 | Render quality | `MainForm.PrintDpi` |
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
-| Flip message text | `MainForm.RunJobAsync`, the `WaitForFlipAsync` string |
-| Printer status wording | `PrintQueue.PrinterProblems`, `Problems`, `Activity` |
+| Any on-screen text | `Strings.cs` (both languages) |
+| Printer status wording | `Strings.cs`; which flags are read is in `PrintQueue` |
 | Default paper | `MainForm.LoadPaperSizes` (currently A4) |
 | Default copies | `_copiesUpDown` initializer in `MainForm` |
 | State file location | `JobState` static fields |

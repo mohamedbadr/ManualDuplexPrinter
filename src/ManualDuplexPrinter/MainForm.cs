@@ -14,29 +14,33 @@ public sealed class MainForm : Form
     private const int PrintDpi = 200;
 
     // ---- Controls -------------------------------------------------------
-    private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill };
-    private readonly Button _browseButton = new() { Text = "Browse...", AutoSize = true };
+    // A path reads left to right in either interface language.
+    private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill, RightToLeft = RightToLeft.No };
+    // Each language is listed under its own name, so it can be found from the other one.
+    private readonly ComboBox _interfaceCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Items = { "English", "العربية" } };
+    private readonly List<(Label Label, Func<string> Text)> _rowLabels = new();
+    private readonly Button _browseButton = new() { AutoSize = true };
     private readonly Label _dropZone = new() { Dock = DockStyle.Fill, Height = 56, TextAlign = ContentAlignment.MiddleCenter };
 
-    private readonly RadioButton _englishRadio = new() { Text = "English", AutoSize = true };
-    private readonly RadioButton _arabicRadio = new() { Text = "Arabic (right-to-left)", AutoSize = true };
-    private readonly CheckBox _reverseCheck = new() { Text = "Reverse page order (Arabic default; check with Preview)", AutoSize = true };
+    private readonly RadioButton _englishRadio = new() { AutoSize = true };
+    private readonly RadioButton _arabicRadio = new() { AutoSize = true };
+    private readonly CheckBox _reverseCheck = new() { AutoSize = true };
 
     private readonly ComboBox _printerCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _paperCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DisplayMember = "PaperName" };
     private readonly NumericUpDown _copiesUpDown = new() { Minimum = 1, Maximum = 99, Value = 1, Width = 80 };
 
     private readonly NumericUpDown _pagesUpDown = new() { Minimum = 1, Maximum = 1, Value = 1, Width = 90 };
-    private readonly Label _pageCountLabel = new() { AutoSize = true, Padding = new Padding(8, 6, 0, 0), Text = "(open a PDF first)" };
+    private readonly Label _pageCountLabel = new() { AutoSize = true, Padding = new Padding(8, 6, 0, 0) };
 
     private readonly Label _summaryLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0) };
 
-    private readonly Button _startButton = new() { Text = "Start job", AutoSize = true };
-    private readonly Button _previewButton = new() { Text = "Preview", AutoSize = true };
-    private readonly Button _continueButton = new() { Text = "Continue (stack flipped)", AutoSize = true, Enabled = false };
-    private readonly Button _resetButton = new() { Text = "Reset", AutoSize = true };
+    private readonly Button _startButton = new() { AutoSize = true };
+    private readonly Button _previewButton = new() { AutoSize = true };
+    private readonly Button _continueButton = new() { AutoSize = true, Enabled = false };
+    private readonly Button _resetButton = new() { AutoSize = true };
 
-    private readonly Label _stepLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0), Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Text = "Idle" };
+    private readonly Label _stepLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0), Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold) };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill, Height = 22 };
 
     private readonly TextBox _log = new()
@@ -45,8 +49,10 @@ public sealed class MainForm : Form
         ReadOnly = true,
         ScrollBars = ScrollBars.Vertical,
         Dock = DockStyle.Fill,
-        Font = new Font("Consolas", 9f),
     };
+
+    private readonly Font _englishLogFont = new("Consolas", 9f);
+    private readonly Font _arabicLogFont = new("Segoe UI", 9f);   // Consolas has no Arabic letters
 
     // ---- State ----------------------------------------------------------
     private PdfPageRenderer _renderer;
@@ -58,7 +64,6 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Manual Duplex Printer";
         using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico"))
             Icon = new Icon(iconStream);
         MinimumSize = new Size(760, 640);
@@ -76,6 +81,8 @@ public sealed class MainForm : Form
     {
         _starting = true;
         var settings = AppSettings.Load();
+        Strings.Arabic = settings.ArabicInterface;
+        _interfaceCombo.SelectedIndex = settings.ArabicInterface ? 1 : 0;
 
         _renderer?.Dispose();
         _renderer = null;
@@ -90,14 +97,42 @@ public sealed class MainForm : Form
         _copiesUpDown.Value = 1;
         _pagesUpDown.Value = 1;
         _pagesUpDown.Maximum = 1;
-        _pageCountLabel.Text = "(open a PDF first)";
-        UpdateDropZone();
         _progress.Value = 0;
-        SetStep("Idle");
         _log.Clear();
-        Log("Ready. Browse for a PDF, or drag one onto this window. The printer's own duplex option is not used; pages are split by this app.");
+        ApplyInterfaceLanguage();
+        Log(Strings.Welcome);
 
         _starting = false;
+    }
+
+    /// <summary>Puts every text and the window direction in the interface language.</summary>
+    private void ApplyInterfaceLanguage()
+    {
+        bool arabic = Strings.Arabic;
+        var paper = _paperCombo.SelectedItem;
+
+        SuspendLayout();
+        RightToLeft = arabic ? RightToLeft.Yes : RightToLeft.No;
+        RightToLeftLayout = arabic;
+        _progress.RightToLeftLayout = arabic;
+        _log.Font = arabic ? _arabicLogFont : _englishLogFont;
+
+        Text = Strings.AppTitle;
+        foreach (var (label, text) in _rowLabels) label.Text = text();
+        _browseButton.Text = Strings.Browse;
+        _englishRadio.Text = Strings.English;
+        _arabicRadio.Text = Strings.ArabicDocument;
+        _reverseCheck.Text = Strings.ReverseOrder;
+        _previewButton.Text = Strings.Preview;
+        _startButton.Text = Strings.StartJob;
+        _continueButton.Text = Strings.Continue;
+        _resetButton.Text = Strings.Reset;
+        _pageCountLabel.Text = _renderer == null ? Strings.OpenPdfFirst : Strings.PagesDetected(_renderer.PageCount);
+        SetStep(_renderer == null ? Strings.Idle : Strings.ReadyToStart);
+        UpdateDropZone();
+        ResumeLayout(true);
+
+        if (paper != null) _paperCombo.SelectedItem = paper;
         UpdateSummary();
     }
 
@@ -124,18 +159,19 @@ public sealed class MainForm : Form
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
         var actionsPanel = Flow(_previewButton, _startButton, _continueButton, _resetButton);
 
-        AddRow(root, "PDF file:", filePanel);
-        AddRow(root, "", _dropZone);
-        AddRow(root, "Language:", languagePanel);
-        AddRow(root, "Page order:", _reverseCheck);
-        AddRow(root, "Printer:", _printerCombo);
-        AddRow(root, "Paper size:", _paperCombo);
-        AddRow(root, "Copies per side:", _copiesUpDown);
-        AddRow(root, "Pages to print:", pagesPanel);
-        AddRow(root, "Current settings:", _summaryLabel);
-        AddRow(root, "Actions:", actionsPanel);
-        AddRow(root, "Status:", _stepLabel);
-        AddRow(root, "Progress:", _progress);
+        AddRow(root, () => Strings.InterfaceLabel, _interfaceCombo);
+        AddRow(root, () => Strings.PdfFileLabel, filePanel);
+        AddRow(root, () => "", _dropZone);
+        AddRow(root, () => Strings.DocumentLanguageLabel, languagePanel);
+        AddRow(root, () => Strings.PageOrderLabel, _reverseCheck);
+        AddRow(root, () => Strings.PrinterLabel, _printerCombo);
+        AddRow(root, () => Strings.PaperSizeLabel, _paperCombo);
+        AddRow(root, () => Strings.CopiesLabel, _copiesUpDown);
+        AddRow(root, () => Strings.PagesLabel, pagesPanel);
+        AddRow(root, () => Strings.SettingsLabel, _summaryLabel);
+        AddRow(root, () => Strings.ActionsLabel, actionsPanel);
+        AddRow(root, () => Strings.StatusLabel, _stepLabel);
+        AddRow(root, () => Strings.ProgressLabel, _progress);
 
         // Log fills the remaining height on the last row.
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -153,16 +189,25 @@ public sealed class MainForm : Form
         return panel;
     }
 
-    private static void AddRow(TableLayoutPanel table, string label, Control content)
+    private void AddRow(TableLayoutPanel table, Func<string> text, Control content)
     {
+        var label = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(0, 6, 8, 0) };
+        _rowLabels.Add((label, text));
         table.RowCount++;
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(0, 6, 8, 0) }, 0, table.RowCount - 1);
+        table.Controls.Add(label, 0, table.RowCount - 1);
         table.Controls.Add(content, 1, table.RowCount - 1);
     }
 
     private void WireEvents()
     {
+        _interfaceCombo.SelectedIndexChanged += (_, _) =>
+        {
+            if (_starting) return;
+            Strings.Arabic = _interfaceCombo.SelectedIndex == 1;
+            ApplyInterfaceLanguage();
+            RememberChoices();
+        };
         _browseButton.Click += BrowseButton_Click;
         DragEnter += (_, e) =>
         {
@@ -188,15 +233,11 @@ public sealed class MainForm : Form
 
         FormClosing += (_, e) =>
         {
-            string question = _flipGate != null ? "The back sides are not printed yet. Close anyway? You can resume later."
-                : _queueWait != null ? "The printer has not finished this pass. Close anyway? What was already sent keeps printing."
+            string question = _flipGate != null ? Strings.CloseAtFlip
+                : _queueWait != null ? Strings.CloseWhilePrinting
                 : null;
-            if (question != null)
-            {
-                var answer = MessageBox.Show(this, question, "Close",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (answer != DialogResult.Yes) e.Cancel = true;
-            }
+            if (question != null && !Dialogs.Ask(this, Strings.CloseTitle, question, defaultYes: true))
+                e.Cancel = true;
         };
     }
 
@@ -233,20 +274,21 @@ public sealed class MainForm : Form
     private void RememberChoices()
     {
         if (_starting) return;
-        new AppSettings { Arabic = _arabicRadio.Checked, Printer = _printerCombo.SelectedItem as string }.Save();
+        new AppSettings
+        {
+            Arabic = _arabicRadio.Checked,
+            Printer = _printerCombo.SelectedItem as string,
+            ArabicInterface = Strings.Arabic,
+        }.Save();
     }
 
     // ---- Reset ----------------------------------------------------------
     private async void ResetButton_Click(object sender, EventArgs e)
     {
-        string question = _flipGate != null
-            ? "The back sides are not printed yet. Reset anyway? You can resume later."
-            : _queueWait != null
-            ? "The printer has not finished this pass. Reset anyway? What was already sent keeps printing."
-            : "Reset the app? The chosen file and the settings on screen are cleared. Your language and printer are kept.";
-        var answer = MessageBox.Show(this, question, "Reset",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-        if (answer != DialogResult.Yes) return;
+        string question = _flipGate != null ? Strings.ResetAtFlip
+            : _queueWait != null ? Strings.ResetWhilePrinting
+            : Strings.ResetQuestion;
+        if (!Dialogs.Ask(this, Strings.Reset, question)) return;
 
         _flipGate?.TrySetCanceled();
         _queueWait?.Cancel();
@@ -257,7 +299,7 @@ public sealed class MainForm : Form
     // ---- Opening a PDF --------------------------------------------------
     private async void BrowseButton_Click(object sender, EventArgs e)
     {
-        using var dialog = new OpenFileDialog { Filter = "PDF files (*.pdf)|*.pdf", Title = "Choose a PDF to print" };
+        using var dialog = new OpenFileDialog { Filter = Strings.FileFilter, Title = Strings.ChooseFileTitle };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
         await OpenPdfAsync(dialog.FileName);
@@ -269,9 +311,9 @@ public sealed class MainForm : Form
 
     private void UpdateDropZone(bool dragging = false)
     {
-        _dropZone.Text = dragging ? "Release to open the PDF"
-            : _renderer == null ? "Drag and drop a PDF here, or click Browse"
-            : "Drop another PDF here to replace this one";
+        _dropZone.Text = dragging ? Strings.DropRelease
+            : _renderer == null ? Strings.DropHint
+            : Strings.DropReplace;
         _dropZone.BackColor = dragging ? Color.FromArgb(214, 232, 255) : SystemColors.ControlLightLight;
         _dropZone.Invalidate();
     }
@@ -295,14 +337,14 @@ public sealed class MainForm : Form
         {
             Activate();
             if (files.Length == 1) await OpenPdfAsync(files[0]);
-            else RejectFile("Drop one PDF file at a time.");
+            else RejectFile(Strings.OneAtATime);
         });
     }
 
     private void RejectFile(string reason)
     {
         Log(reason);
-        MessageBox.Show(this, reason, "Cannot open file", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        Dialogs.Warn(this, Strings.CannotOpenTitle, reason);
     }
 
     /// <summary>Checks and opens a file. The current file stays loaded if this one is refused.</summary>
@@ -317,7 +359,7 @@ public sealed class MainForm : Form
 
         try
         {
-            SetStep("Reading PDF...");
+            SetStep(Strings.ReadingPdf);
             var renderer = await PdfPageRenderer.OpenAsync(path);
             _renderer?.Dispose();
             _renderer = renderer;
@@ -327,16 +369,16 @@ public sealed class MainForm : Form
             _pagesUpDown.Maximum = Math.Max(1, _renderer.PageCount);
             _pagesUpDown.Value = _renderer.PageCount;
             UpdateDropZone();
-            _pageCountLabel.Text = $"detected {_renderer.PageCount} page(s). Lower this if you want fewer.";
+            _pageCountLabel.Text = Strings.PagesDetected(_renderer.PageCount);
 
-            Log($"Detected {_renderer.PageCount} page(s) in {Path.GetFileName(_pdfPath)}. Confirm the page count before starting.");
-            SetStep("Ready. Confirm settings, check Preview, then Start job.");
+            Log(Strings.DetectedLog(_renderer.PageCount, Path.GetFileName(_pdfPath)));
+            SetStep(Strings.ReadyToStart);
             UpdateSummary();
         }
         catch (Exception ex)
         {
-            Log("Could not open the PDF: " + ex.Message);
-            SetStep("Could not open the PDF.");
+            Log(Strings.CouldNotOpenBecause(ex.Message));
+            SetStep(Strings.CouldNotOpen);
         }
     }
 
@@ -354,7 +396,7 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            Log("Could not show the preview: " + ex.Message);
+            Log(Strings.CouldNotPreview(ex.Message));
         }
     }
 
@@ -366,11 +408,9 @@ public sealed class MainForm : Form
         bool reverse = _reverseCheck.Checked;
         var plan = DuplexPlan.Build(total, reverse);
 
-        string message =
-            $"Print {total} page(s) of {Path.GetFileName(_pdfPath)} on '{_printerCombo.SelectedItem}'?\n\n" +
-            $"Pass 1 (front sides): {Describe(plan.FrontPass)}\n" +
-            $"Pass 2 (back sides, after you flip the stack): {Describe(plan.BackPass)}";
-        if (MessageBox.Show(this, message, "Confirm job", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        string message = Strings.ConfirmJob(total, Path.GetFileName(_pdfPath), (string)_printerCombo.SelectedItem,
+            Describe(plan.FrontPass), Describe(plan.BackPass));
+        if (!Dialogs.Ask(this, Strings.ConfirmTitle, message, defaultYes: true))
             return;
 
         JobState state = JobState.Load();
@@ -379,12 +419,10 @@ public sealed class MainForm : Form
 
         if (resumable)
         {
-            var answer = MessageBox.Show(this,
-                $"An unfinished job for this file was found.\n\nFront sides done: {(state.FrontPassDone ? "yes" : "no")}\n" +
-                $"Back sides done: {(state.BackPassDone ? "yes" : "no")}\n\nResume it? (No starts over.)",
-                "Resume previous job", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-            if (answer == DialogResult.Cancel) return;
-            resumable = answer == DialogResult.Yes;
+            bool? answer = Dialogs.AskOrCancel(this, Strings.ResumeTitle,
+                Strings.ResumeQuestion(state.FrontPassDone, state.BackPassDone));
+            if (answer == null) return;
+            resumable = answer.Value;
         }
 
         if (!resumable)
@@ -400,12 +438,12 @@ public sealed class MainForm : Form
     {
         if (_renderer == null)
         {
-            MessageBox.Show(this, "Choose a PDF first.", "Nothing to print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Dialogs.Warn(this, Strings.NothingTitle, Strings.ChooseFirst);
             return false;
         }
         if (_printerCombo.SelectedItem == null || _paperCombo.SelectedItem == null)
         {
-            MessageBox.Show(this, "Select a printer and paper size.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Dialogs.Warn(this, Strings.SettingsTitle, Strings.SelectPrinter);
             return false;
         }
         return true;
@@ -422,62 +460,57 @@ public sealed class MainForm : Form
 
         try
         {
-            Log($"Job started: {state.TotalPages} page(s), printer '{printer}', paper {paper.PaperName}, " +
-                $"{copies} copy(ies) per side, order {(state.ArabicOrder ? "reversed (Arabic)" : "standard (English)")}.");
+            Log(Strings.JobStarted(state.TotalPages, printer, paper.PaperName, copies, state.ArabicOrder));
 
             if (!state.FrontPassDone)
             {
-                Log($"Pass 1 of 2: front sides. Pages: {Describe(plan.FrontPass)}");
-                string document = PrintPass(plan.FrontPass, "Pass 1 (front)", copies, printer, paper);
+                Log(Strings.FrontPassStart(Describe(plan.FrontPass)));
+                string document = PrintPass(plan.FrontPass, Strings.FrontPass, copies, printer, paper);
                 state.FrontPassDone = true;
                 state.Save();
-                if (!await FollowQueueAsync(printer, document, "Pass 1 (front)"))
+                if (!await FollowQueueAsync(printer, document, Strings.FrontPass))
                 {
                     state.FrontPassDone = false;
                     JobState.Clear();
                     throw new OperationCanceledException();
                 }
-                Log("Pass 1 finished.");
+                Log(Strings.FrontPassFinished);
             }
 
             if (!state.BackPassDone)
             {
                 if (plan.BackPass.Count > 0)
                 {
-                    await WaitForFlipAsync(
-                        $"When all {plan.FrontPass.Count * copies} sheet(s) are out, turn the stack over along the long edge " +
-                        "and reload it. Then click Continue.");
+                    await WaitForFlipAsync(Strings.FlipInstruction(plan.FrontPass.Count * copies));
                 }
 
-                Log($"Pass 2 of 2: back sides. Pages: {Describe(plan.BackPass)}");
-                string document = PrintPass(plan.BackPass, "Pass 2 (back)", copies, printer, paper);
+                Log(Strings.BackPassStart(Describe(plan.BackPass)));
+                string document = PrintPass(plan.BackPass, Strings.BackPass, copies, printer, paper);
                 state.BackPassDone = true;
                 state.Save();
-                if (!await FollowQueueAsync(printer, document, "Pass 2 (back)"))
+                if (!await FollowQueueAsync(printer, document, Strings.BackPass))
                 {
                     state.BackPassDone = false;
                     state.Save();
                     throw new OperationCanceledException();
                 }
-                Log("Pass 2 finished.");
+                Log(Strings.BackPassFinished);
             }
 
             JobState.Clear();
-            SetStep("Finished. All pages were sent to the printer.");
-            Log("Job complete.");
+            SetStep(Strings.Finished);
+            Log(Strings.JobComplete);
         }
         catch (OperationCanceledException)
         {
-            string next = state.FrontPassDone
-                ? "Pass 1 is saved; start the same file again to resume."
-                : "Nothing was saved; start again to reprint.";
-            SetStep("Cancelled. " + next);
-            Log("Cancelled. " + next);
+            string message = Strings.Cancelled(state.FrontPassDone);
+            SetStep(message);
+            Log(message);
         }
         catch (Exception ex)
         {
-            SetStep("Error: " + ex.Message);
-            Log("ERROR: " + ex.Message);
+            SetStep(Strings.Error(ex.Message));
+            Log(Strings.Error(ex.Message));
         }
         finally
         {
@@ -493,7 +526,7 @@ public sealed class MainForm : Form
     {
         if (pages.Count == 0)
         {
-            Log($"{passName}: no pages to print.");
+            Log(Strings.NoPages(passName));
             return null;
         }
 
@@ -512,8 +545,7 @@ public sealed class MainForm : Form
         doc.PrintPage += (_, e) =>
         {
             int pageNumber = pages[index];
-            string what = pageNumber == DuplexPlan.Blank ? "a blank side" : $"page {pageNumber}";
-            SetStep($"{passName}: printing {what} ({index + 1} of {pages.Count})");
+            SetStep(Strings.PrintingSide(passName, pageNumber, index + 1, pages.Count));
 
             if (pageNumber == DuplexPlan.Blank)
             {
@@ -539,7 +571,7 @@ public sealed class MainForm : Form
 
         // Cancel on the Windows "Printing" box ends Print() early without an error.
         if (index < pages.Count) throw new OperationCanceledException();
-        Log($"{passName}: sent {pages.Count} page(s) to the print queue.");
+        Log(Strings.SentToQueue(passName, pages.Count));
         return doc.DocumentName;
     }
 
@@ -574,7 +606,7 @@ public sealed class MainForm : Form
                 {
                     if (++failures >= 3)
                     {
-                        Log($"{passName}: cannot read the print queue ({ex.Message}). Check the printer yourself.");
+                        Log(Strings.CannotReadQueue(passName, ex.Message));
                         return true;
                     }
                     await Task.Delay(1000, cancel.Token);
@@ -584,21 +616,18 @@ public sealed class MainForm : Form
 
                 if (job == null && troubled)
                 {
-                    var answer = MessageBox.Show(this,
-                        $"{passName}: the job left the print queue while the printer reported \"{lastStatus}\".\n\n" +
-                        "Did all the sheets of this pass print? Choose No if the job was deleted.",
-                        "Check the printer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-                    Log($"{passName}: you answered that the pass {(answer == DialogResult.Yes ? "printed" : "did not print")}.");
-                    return answer == DialogResult.Yes;
+                    bool printed = Dialogs.Ask(this, Strings.CheckPrinterTitle, Strings.DidItPrint(passName, lastStatus));
+                    Log(Strings.YouAnswered(passName, printed));
+                    return printed;
                 }
                 if (job == null || job.State == QueueState.Done)
                 {
-                    Log($"{passName}: the job has left the print queue.");
+                    Log(Strings.LeftQueue(passName));
                     return true;
                 }
                 if (job.State == QueueState.Cancelled)
                 {
-                    Log($"{passName}: the job was deleted from the print queue.");
+                    Log(Strings.DeletedFromQueue(passName));
                     return false;
                 }
 
@@ -607,7 +636,7 @@ public sealed class MainForm : Form
                 if (job.Status != lastStatus)
                 {
                     lastStatus = job.Status;
-                    Log($"{passName}: printer queue reports \"{job.Status}\".");
+                    Log(Strings.QueueReports(passName, job.Status));
                 }
                 await Task.Delay(500, cancel.Token);
             }
@@ -630,26 +659,26 @@ public sealed class MainForm : Form
             _progress.Style = ProgressBarStyle.Blocks;
             _progress.Maximum = job.TotalPages;
             _progress.Value = printed;
-            SetStep($"{passName}: {job.Status}, {printed} of {job.TotalPages} page(s) reported printed.");
+            SetStep(Strings.PagesReported(passName, job.Status, printed, job.TotalPages));
         }
         else
         {
             _progress.Style = ProgressBarStyle.Marquee;
-            SetStep($"{passName}: waiting for the printer ({job.Status}).");
+            SetStep(Strings.WaitingForPrinter(passName, job.Status));
         }
     }
 
     private async Task WaitForFlipAsync(string message)
     {
         SetStep(message);
-        Log("Waiting for you to flip the stack.");
+        Log(Strings.WaitingForFlip);
         _flipGate = new TaskCompletionSource<bool>();
         _continueButton.Enabled = true;
         _resetButton.Enabled = true;
         try
         {
             await _flipGate.Task;
-            Log("Flip confirmed. Starting pass 2.");
+            Log(Strings.FlipConfirmed);
         }
         finally
         {
@@ -662,6 +691,7 @@ public sealed class MainForm : Form
     // ---- UI helpers -----------------------------------------------------
     private void SetRunning(bool running)
     {
+        _interfaceCombo.Enabled = !running;
         _startButton.Enabled = !running;
         _previewButton.Enabled = !running;
         _browseButton.Enabled = !running;
@@ -690,24 +720,21 @@ public sealed class MainForm : Form
 
     private void UpdateSummary()
     {
-        string printer = _printerCombo.SelectedItem as string ?? "(none)";
-        string paper = (_paperCombo.SelectedItem as PaperSize)?.PaperName ?? "(none)";
-        string order = _reverseCheck.Checked ? "reversed (Arabic)" : "standard (English)";
+        string printer = _printerCombo.SelectedItem as string ?? Strings.None;
+        string paper = (_paperCombo.SelectedItem as PaperSize)?.PaperName ?? Strings.None;
         int total = (int)_pagesUpDown.Value;
         var plan = DuplexPlan.Build(total, _reverseCheck.Checked);
 
-        _summaryLabel.Text =
-            $"Printer: {printer}   |   Paper: {paper}   |   Copies per side: {_copiesUpDown.Value}   |   Order: {order}\n" +
-            $"Flip: long edge (manual)   |   Pages: {total}\n" +
-            $"Pass 1 (front): {Describe(plan.FrontPass)}\n" +
-            $"Pass 2 (back):  {Describe(plan.BackPass)}";
+        _summaryLabel.Text = Strings.Summary(printer, paper, (int)_copiesUpDown.Value, _reverseCheck.Checked, total,
+            Describe(plan.FrontPass), Describe(plan.BackPass));
     }
 
     private static string Describe(IReadOnlyList<int> pages)
     {
-        if (pages.Count == 0) return "(none)";
+        if (pages.Count == 0) return Strings.None;
         const int max = 12;
-        string head = string.Join(", ", pages.Take(max).Select(p => p == DuplexPlan.Blank ? "blank" : p.ToString()));
-        return pages.Count > max ? $"{head}, ... ({pages.Count} pages)" : $"{head} ({pages.Count} pages)";
+        string head = string.Join(Strings.ListSeparator, pages.Take(max).Select(p => p == DuplexPlan.Blank ? Strings.Blank : p.ToString()));
+        if (pages.Count > max) head += Strings.ListSeparator + "...";
+        return $"{head} {Strings.PageTotal(pages.Count)}";
     }
 }
