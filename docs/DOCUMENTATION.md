@@ -69,6 +69,9 @@ which affects **page order only**.
   "Mohamed Badr" (same in both languages), contact eng.ma.badr@gmail.com
 - "update the main form of the application to be modern and have the same look and feel of the
   about form"
+- "add option in the menu under settings to toggle the visibility of the log text area"
+- "make it by default invisible and remeber my choice during the app restart"
+- "adjust the form heigh according to the visibility of the logs don't make the height fixed"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -275,6 +278,7 @@ match, and the order flag matches.
 | Field | Type | Purpose |
 |---|---|---|
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
+| `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
 | `_aboutItem` | Menu item | Opens `AboutForm` |
 | `_fileBox` | TextBox (read-only) | Shows the chosen PDF path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
@@ -311,7 +315,12 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 - The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
   `OpenPdfAsync`, which calls `CheckIsPdf`. A refused file leaves the current one loaded.
 - `FormClosing` asks for confirmation if the app is waiting for the printer or at the flip prompt.
-- Language and printer changes call `RememberChoices()`, which writes `AppSettings` to
+- The log can be hidden, so anything the user must see also goes to the status line or a dialog.
+- `FitHeight()` sets the window height: the content, plus the log when shown (240 px at first, then
+  whatever it was resized to before hiding; not saved between runs), capped at the screen. It runs at
+  load, on toggling the log, and, while the log is hidden, whenever the content height changes. A
+  maximized window is left alone.
+- Language, printer and log visibility changes call `RememberChoices()`, which writes `AppSettings` to
   `%LOCALAPPDATA%\ManualDuplexPrinter\settings.json`. Nothing is written while `_starting`.
 - `ResetToStartup()` runs at launch and on Reset, so both give the same state. It reloads the
   remembered choices and does not delete the saved job.

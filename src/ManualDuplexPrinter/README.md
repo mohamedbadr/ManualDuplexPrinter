@@ -23,6 +23,10 @@ Choose **Settings > Interface language**, then **English** or **العربية**
 messages only, and is remembered. It is separate from the language of the document you print.
 The Windows "Printing" box and some system messages stay in the Windows language.
 
+The log at the bottom of the window is hidden at first. **Settings > Show log** shows or hides it, and your
+choice is remembered the next time you open the app. The log keeps recording while hidden. The window gets
+shorter or taller to match.
+
 The **About** item in the menu shows the version and how to contact the developer.
 
 ## How a job runs

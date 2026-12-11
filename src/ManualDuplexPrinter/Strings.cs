@@ -17,6 +17,7 @@ public static class Strings
     public static string AppTitle => L("Manual Duplex Printer", "الطباعة اليدوية على الوجهين");
     public static string SettingsMenu => L("&Settings", "الإعدادات");
     public static string InterfaceMenu => L("&Interface language", "لغة الواجهة");
+    public static string ShowLogMenu => L("Show &log", "إظهار السجل");
     public static string PdfFileLabel => L("PDF file:", "ملف PDF:");
     public static string DocumentLanguageLabel => L("Document language:", "لغة المستند:");
     public static string PageOrderLabel => L("Page order:", "ترتيب الصفحات:");
@@ -71,7 +72,6 @@ public static class Strings
         $"عدد الصفحات في {file}: {count}. تأكد من العدد قبل البدء.");
     public static string ReadyToStart => L("Ready. Confirm settings, check Preview, then Start job.",
         "جاهز. راجع الإعدادات والمعاينة ثم ابدأ الطباعة.");
-    public static string CouldNotOpen => L("Could not open the PDF.", "تعذر فتح الملف.");
     public static string CouldNotOpenBecause(string error) => L($"Could not open the PDF: {error}", $"تعذر فتح الملف: {error}");
     public static string CouldNotPreview(string error) => L($"Could not show the preview: {error}", $"تعذر عرض المعاينة: {error}");
 

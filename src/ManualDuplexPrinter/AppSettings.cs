@@ -10,6 +10,7 @@ public sealed class AppSettings
     public string Printer { get; set; }
     /// <summary>Language of the app's own labels and messages.</summary>
     public bool ArabicInterface { get; set; }
+    public bool ShowLog { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

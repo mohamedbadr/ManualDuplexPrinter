@@ -27,6 +27,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
     private readonly ToolStripMenuItem _aboutItem = new();
+    private readonly ToolStripMenuItem _showLogItem = new();
     // Each language is listed under its own name, so it can be found from the other one.
     private readonly ToolStripMenuItem _englishInterfaceItem = new("English");
     private readonly ToolStripMenuItem _arabicInterfaceItem = new("العربية");
@@ -67,6 +68,8 @@ public sealed class MainForm : Form
         ForeColor = Theme.Muted,
     };
 
+    private readonly Panel _logFrame = new() { Dock = DockStyle.Fill, BackColor = Theme.Disabled, Padding = new Padding(1) };
+
     private readonly Font _englishLogFont = new("Consolas", 9f);
     private readonly Font _arabicLogFont = new("Segoe UI", 9f);   // Consolas has no Arabic letters
 
@@ -77,6 +80,9 @@ public sealed class MainForm : Form
     private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
+    private TableLayoutPanel _body;                  // everything below the header
+    private int _contentHeight;                      // what the body needs without the log
+    private int _logHeight;                          // height the log gets when it is shown
 
     public MainForm()
     {
@@ -85,8 +91,9 @@ public sealed class MainForm : Form
         Font = new Font("Segoe UI", 10f);
         BackColor = Color.White;
         ForeColor = Theme.Ink;
-        MinimumSize = new Size(Px(760), Px(680));
-        Size = new Size(Px(880), Math.Min(Px(880), Screen.PrimaryScreen.WorkingArea.Height));
+        MinimumSize = new Size(Px(760), Px(520));
+        Width = Px(880);                // the height follows the content, see FitHeight
+        _logHeight = Px(240);
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;   // child controls pass drops up to the window
 
@@ -116,10 +123,34 @@ public sealed class MainForm : Form
         _pagesUpDown.Maximum = 1;
         _progress.Value = 0;
         _log.Clear();
+        ShowLog(settings.ShowLog);
         ApplyInterfaceLanguage();
         Log(Strings.Welcome);
 
         _starting = false;
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        _body.PerformLayout();
+        FitHeight();
+        CenterToScreen();
+    }
+
+    /// <summary>
+    /// Makes the window as tall as its content, plus the log when that is shown, within the screen.
+    /// A maximized window is left alone.
+    /// </summary>
+    private void FitHeight()
+    {
+        if (!IsHandleCreated || WindowState != FormWindowState.Normal) return;
+
+        var screen = Screen.FromControl(this).WorkingArea;
+        int log = _showLogItem.Checked ? _logHeight + _logFrame.Margin.Vertical : 0;
+        int wanted = Height - _body.Height + _contentHeight + log;
+        Height = Math.Min(wanted, screen.Height);
+        if (Bottom > screen.Bottom) Top = Math.Max(screen.Top, screen.Bottom - Height);
     }
 
     /// <summary>Puts every text and the window direction in the interface language.</summary>
@@ -139,6 +170,7 @@ public sealed class MainForm : Form
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
         _aboutItem.Text = Strings.AboutMenu;
+        _showLogItem.Text = Strings.ShowLogMenu;
         _englishInterfaceItem.Checked = !arabic;
         _arabicInterfaceItem.Checked = arabic;
         foreach (var (label, text) in _rowLabels) label.Text = text();
@@ -173,6 +205,7 @@ public sealed class MainForm : Form
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _body = root;
 
         Theme.Secondary(_browseButton);
         Theme.Secondary(_previewButton);
@@ -246,22 +279,32 @@ public sealed class MainForm : Form
 
             // The stretching log row hides the real height from AutoScroll, so state it.
             int[] rows = root.GetRowHeights();
-            int needed = rows.Take(rows.Length - 1).Sum() + Px(100) + root.Padding.Vertical;
+            int log = _showLogItem.Checked ? Px(100) : 0;
+            int content = rows.Take(rows.Length - 1).Sum() + root.Padding.Vertical;
+            int needed = content + log;
             if (root.AutoScrollMinSize.Height != needed) root.AutoScrollMinSize = new Size(0, needed);
+
+            // With the log hidden the window follows the content, such as a long flip instruction.
+            if (content != _contentHeight)
+            {
+                _contentHeight = content;
+                if (!_showLogItem.Checked && IsHandleCreated) BeginInvoke(FitHeight);
+            }
         };
 
         // Log fills the remaining height on the last row.
-        var logFrame = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Disabled, Padding = new Padding(1), MinimumSize = new Size(0, Px(100)) };
+        _logFrame.MinimumSize = new Size(0, Px(100));
         var logPad = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Padding = new Padding(Px(8)) };
         logPad.Controls.Add(_log);
-        logFrame.Controls.Add(logPad);
+        _logFrame.Controls.Add(logPad);
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowCount++;
-        root.Controls.Add(logFrame, 0, root.RowCount - 1);
-        root.SetColumnSpan(logFrame, 2);
+        root.Controls.Add(_logFrame, 0, root.RowCount - 1);
+        root.SetColumnSpan(_logFrame, 2);
 
         _interfaceMenu.DropDownItems.AddRange(new ToolStripItem[] { _englishInterfaceItem, _arabicInterfaceItem });
         _settingsMenu.DropDownItems.Add(_interfaceMenu);
+        _settingsMenu.DropDownItems.Add(_showLogItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
         menu.Items.Add(_settingsMenu);
         menu.Items.Add(_aboutItem);
@@ -342,6 +385,7 @@ public sealed class MainForm : Form
         _englishInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: false);
         _arabicInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: true);
         _aboutItem.Click += (_, _) => ShowAbout();
+        _showLogItem.Click += (_, _) => { ShowLog(!_showLogItem.Checked); RememberChoices(); };
         _browseButton.Click += BrowseButton_Click;
         DragEnter += (_, e) =>
         {
@@ -380,6 +424,21 @@ public sealed class MainForm : Form
         Strings.Arabic = arabic;
         ApplyInterfaceLanguage();
         RememberChoices();
+    }
+
+    /// <summary>Shows or hides the log. It is still written to while hidden.</summary>
+    private void ShowLog(bool show)
+    {
+        bool changed = show != _showLogItem.Checked;
+        // Keep the height the log was resized to, for when it is shown again.
+        if (changed && !show && _logFrame.Visible && WindowState == FormWindowState.Normal)
+            _logHeight = _logFrame.Height;
+
+        _showLogItem.Checked = show;
+        _logFrame.Visible = show;
+        _body.PerformLayout();
+        if (changed) FitHeight();
+        if (show) _log.ScrollToCaret();
     }
 
     private void ShowAbout()
@@ -427,6 +486,7 @@ public sealed class MainForm : Form
             Arabic = _arabicRadio.Checked,
             Printer = _printerCombo.SelectedItem as string,
             ArabicInterface = Strings.Arabic,
+            ShowLog = _showLogItem.Checked,
         }.Save();
     }
 
@@ -527,7 +587,7 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             Log(Strings.CouldNotOpenBecause(ex.Message));
-            SetStep(Strings.CouldNotOpen);
+            SetStep(Strings.CouldNotOpenBecause(ex.Message));
         }
     }
 
@@ -546,6 +606,7 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             Log(Strings.CouldNotPreview(ex.Message));
+            SetStep(Strings.CouldNotPreview(ex.Message));
         }
     }
 
