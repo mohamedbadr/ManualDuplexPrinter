@@ -29,6 +29,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _pdfMenu = new();
     private readonly ToolStripMenuItem _deletePagesItem = new();
     private readonly ToolStripMenuItem _numberPagesItem = new();
+    private readonly ToolStripMenuItem _colorsItem = new();
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
     private readonly ToolStripMenuItem _helpItem = new() { ShortcutKeys = Keys.F1 };
@@ -200,6 +201,8 @@ public sealed class MainForm : Form
         _deletePagesItem.ToolTipText = Strings.DeletePagesTip;
         _numberPagesItem.Text = Strings.AddPageNumbers;
         _numberPagesItem.ToolTipText = Strings.AddPageNumbersTip;
+        _colorsItem.Text = Strings.ChangeColors;
+        _colorsItem.ToolTipText = Strings.ChangeColorsTip;
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
         _helpItem.Text = Strings.HelpMenu;
@@ -358,7 +361,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_showLogItem);
         _settingsMenu.DropDownItems.Add(_updateItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
-        _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem });
+        _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem, _colorsItem });
         menu.Items.Add(_pdfMenu);
         menu.Items.Add(_settingsMenu);
         menu.Items.Add(_helpItem);
@@ -450,6 +453,7 @@ public sealed class MainForm : Form
         _browseButton.Click += BrowseButton_Click;
         _deletePagesItem.Click += (_, _) => DeletePages();
         _numberPagesItem.Click += (_, _) => AddPageNumbers();
+        _colorsItem.Click += (_, _) => ChangeColors();
         DragEnter += (_, e) =>
         {
             e.Effect = CanDrop(e) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -769,7 +773,7 @@ public sealed class MainForm : Form
         await EditAsync(form, () =>
         {
             var pages = form.Pages;
-            return (pdf => PdfEditor.DeletePages(pdf, pages), Strings.DeletedLog(PdfEditor.FormatPages(pages)));
+            return (pdf => PdfEditor.DeletePages(pdf, pages), Strings.DeletedLog(PdfEditor.FormatPages(pages)), Strings.TagDeleted);
         });
     }
 
@@ -780,7 +784,18 @@ public sealed class MainForm : Form
         await EditAsync(form, () =>
         {
             var options = form.Options;
-            return (pdf => PdfEditor.AddPageNumbers(pdf, options), Strings.NumberedLog(options.FromPage, options.ToPage));
+            return (pdf => PdfEditor.AddPageNumbers(pdf, options), Strings.NumberedLog(options.FromPage, options.ToPage), Strings.TagNumbered);
+        });
+    }
+
+    private async void ChangeColors()
+    {
+        if (!HasFile()) return;
+        using var form = new ColorsForm(_renderer) { Icon = Icon };
+        await EditAsync(form, () =>
+        {
+            var options = form.Options;
+            return (pdf => PdfEditor.ConvertColors(pdf, options), Strings.ColorsLog(Strings.ColorModeName(options.Mode)), Strings.TagColors(options.Mode));
         });
     }
 
@@ -795,17 +810,20 @@ public sealed class MainForm : Form
     /// Shows an editing window, saves the changed copy under a new name and opens it, ready to print.
     /// Cancelling the save returns to the editing window with the choices kept.
     /// </summary>
-    private async Task EditAsync(Form form, Func<(Func<byte[], byte[]> Change, string Done)> choice)
+    private async Task EditAsync(Form form, Func<(Func<byte[], byte[]> Change, string Done, string Tag)> choice)
     {
         string output;
+        Func<byte[], byte[]> change;
+        string done;
         do
         {
             if (form.ShowDialog(this) != DialogResult.OK) return;
-            output = ChooseOutput();
+            string tag;
+            (change, done, tag) = choice();
+            output = ChooseOutput(tag);
         }
         while (output == null);
 
-        var (change, done) = choice();
         bool saved = false;
         SetRunning(true);
         try
@@ -836,7 +854,7 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Where to save the changed copy, or null if cancelled. The opened file is not replaced.</summary>
-    private string ChooseOutput()
+    private string ChooseOutput(string tag)
     {
         while (true)
         {
@@ -846,7 +864,7 @@ public sealed class MainForm : Form
                 Filter = Strings.PdfFilter,
                 DefaultExt = "pdf",
                 InitialDirectory = Path.GetDirectoryName(_filePath),
-                FileName = Strings.EditedName(Path.GetFileNameWithoutExtension(_filePath)),
+                FileName = Strings.EditedName(Path.GetFileNameWithoutExtension(_filePath), tag),
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return null;
             if (!string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_filePath), StringComparison.OrdinalIgnoreCase))

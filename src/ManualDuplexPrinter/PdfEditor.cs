@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -48,7 +50,19 @@ public sealed record PageNumberOptions
         : value.ToString();
 }
 
-/// <summary>Makes changed copies of a PDF: with pages removed, or with page numbers added.</summary>
+public enum ColorMode { Grayscale, BlackAndWhite, Tint }
+
+/// <summary>How the colours of a document are changed.</summary>
+public sealed record ColorOptions
+{
+    public ColorMode Mode { get; init; } = ColorMode.Grayscale;
+    /// <summary>For black and white: the lightness below which a pixel becomes black, 1 to 99 percent.</summary>
+    public int Threshold { get; init; } = 60;
+    /// <summary>For tint: the colour that black becomes. White stays white.</summary>
+    public Color Tint { get; init; } = Color.FromArgb(0, 70, 160);
+}
+
+/// <summary>Makes changed copies of a PDF: with pages removed, page numbers added or colours changed.</summary>
 public static class PdfEditor
 {
     private const float PointsPerMm = 72f / 25.4f;
@@ -76,6 +90,106 @@ public static class PdfEditor
             if (options.TextFor(i + 1) != null) Stamp(document.Pages[i], options, i + 1);
         }
         return Save(document);
+    }
+
+    private const int ColorDpi = 200;
+
+    /// <summary>
+    /// A copy of the document with every page redrawn in the chosen colours. Each page becomes a
+    /// picture, so its text can no longer be selected. Runs on a worker thread.
+    /// </summary>
+    public static byte[] ConvertColors(byte[] pdf, ColorOptions options)
+    {
+        using PdfPageRenderer renderer = PdfPageRenderer.OpenAsync(pdf).GetAwaiter().GetResult();
+        var streams = new List<MemoryStream>();   // pictures are read when the document is saved
+        try
+        {
+            using var result = new PdfDocument();
+            for (int number = 1; number <= renderer.PageCount; number++)
+            {
+                SizeF size = renderer.PageSize(number);
+                using Bitmap source = renderer.RenderPage(number, ColorDpi);
+                using Bitmap changed = Recolor(source, options);
+
+                var picture = new MemoryStream();
+                streams.Add(picture);
+                if (options.Mode == ColorMode.BlackAndWhite) changed.Save(picture, ImageFormat.Png);
+                else SaveJpeg(changed, picture, 90);
+                picture.Position = 0;
+
+                PdfPage page = result.AddPage();
+                page.Width = XUnit.FromPoint(size.Width);
+                page.Height = XUnit.FromPoint(size.Height);
+                using XImage image = XImage.FromStream(picture);
+                using XGraphics graphics = XGraphics.FromPdfPage(page);
+                graphics.DrawImage(image, 0, 0, size.Width, size.Height);
+            }
+            return Save(result);
+        }
+        finally
+        {
+            foreach (var stream in streams) stream.Dispose();
+        }
+    }
+
+    /// <summary>A recoloured copy of a picture of a page. The preview and the saved PDF both use it.</summary>
+    public static Bitmap Recolor(Bitmap source, ColorOptions options)
+    {
+        int width = source.Width, height = source.Height;
+        var rect = new Rectangle(0, 0, width, height);
+        var result = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        int cut = options.Threshold * 255 / 100;
+        Color tint = options.Tint;
+
+        BitmapData from = source.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        BitmapData to = result.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            var input = new byte[width * 4];
+            var output = new byte[width * 3];
+            for (int y = 0; y < height; y++)
+            {
+                Marshal.Copy(from.Scan0 + y * from.Stride, input, 0, input.Length);
+                for (int x = 0; x < width; x++)
+                {
+                    // Bytes are blue, green, red, alpha; the weights are the usual luminance ones.
+                    int gray = (input[x * 4] * 114 + input[x * 4 + 1] * 587 + input[x * 4 + 2] * 299) / 1000;
+                    int red, green, blue;
+                    switch (options.Mode)
+                    {
+                        case ColorMode.BlackAndWhite:
+                            red = green = blue = gray < cut ? 0 : 255;
+                            break;
+                        case ColorMode.Tint:   // black becomes the tint, white stays white
+                            red = tint.R + (255 - tint.R) * gray / 255;
+                            green = tint.G + (255 - tint.G) * gray / 255;
+                            blue = tint.B + (255 - tint.B) * gray / 255;
+                            break;
+                        default:
+                            red = green = blue = gray;
+                            break;
+                    }
+                    output[x * 3] = (byte)blue;
+                    output[x * 3 + 1] = (byte)green;
+                    output[x * 3 + 2] = (byte)red;
+                }
+                Marshal.Copy(output, 0, to.Scan0 + y * to.Stride, output.Length);
+            }
+        }
+        finally
+        {
+            source.UnlockBits(from);
+            result.UnlockBits(to);
+        }
+        return result;
+    }
+
+    private static void SaveJpeg(Bitmap bitmap, Stream stream, long quality)
+    {
+        ImageCodecInfo codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+        using var parameters = new EncoderParameters(1);
+        parameters.Param[0] = new EncoderParameter(Encoder.Quality, quality);
+        bitmap.Save(stream, codec, parameters);
     }
 
     private static byte[] Save(PdfDocument document)

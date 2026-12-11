@@ -70,6 +70,27 @@ public static class Strings
     public static string AddPageNumbersTip => L("Write page numbers and save the result as a new PDF, which is then opened for printing.",
         "أضف أرقام الصفحات واحفظ الناتج في ملف PDF جديد يُفتح بعدها للطباعة.");
 
+    public static string ChangeColors => L("Change colours...", "تغيير الألوان...");
+    public static string ChangeColorsTip => L("Turn a coloured document grey or black and white, or give a black and white one an ink colour, and save the result as a new PDF, which is then opened for printing. Each page becomes a picture, so its text can no longer be selected.",
+        "حوّل مستنداً ملوناً إلى رمادي أو أبيض وأسود، أو امنح مستنداً أبيض وأسود لون حبر، واحفظ الناتج في ملف PDF جديد يُفتح بعدها للطباعة. تتحول كل صفحة إلى صورة فلا يمكن تحديد نصها.");
+    public static string ColorModeLabel => L("Change to:", "التحويل إلى:");
+    public static string ModeGrayscale => L("Greyscale (colours become greys)", "رمادي (تتحول الألوان إلى درجات الرمادي)");
+    public static string ModeBlackWhite => L("Black and white only (saves ink)", "أبيض وأسود فقط (يوفر الحبر)");
+    public static string ModeTint => L("Ink colour (black becomes a colour)", "لون حبر (يتحول الأسود إلى لون)");
+    public static string ThresholdLabel => L("Black below (%):", "الأسود دون (%):");
+    public static string TintLabel => L("Colour:", "اللون:");
+    public static string ChooseColor => L("Choose...", "اختيار...");
+    public static string ColorsNote => L("Every page becomes a picture, so its text can no longer be selected.",
+        "تتحول كل صفحة إلى صورة فلا يمكن تحديد نصها.");
+    public static string ConvertAndSave => L("Change and save...", "تغيير وحفظ...");
+    public static string ColorsLog(string mode) => L($"Changed the colours of every page: {mode}.", $"تغيّرت ألوان كل الصفحات: {mode}.");
+    public static string ColorModeName(ColorMode mode) => mode switch
+    {
+        ColorMode.BlackAndWhite => L("black and white", "أبيض وأسود"),
+        ColorMode.Tint => L("ink colour", "لون حبر"),
+        _ => L("greyscale", "رمادي"),
+    };
+
     public static string DeleteHint => L("Click a page to mark it for deletion; click it again to keep it.",
         "اضغط على الصفحة لتحديدها للحذف، واضغط مرة أخرى للإبقاء عليها.");
     public static string PagesToDelete => L("Pages to delete (for example 2, 5-7):", "الصفحات المراد حذفها (مثال: 2، 5-7):");
@@ -110,7 +131,15 @@ public static class Strings
     public static string NoFileTitle => L("No file", "لا يوجد ملف");
     public static string SaveTitle => L("Save the new PDF", "حفظ ملف PDF الجديد");
     public static string PdfFilter => L("PDF files", "ملفات PDF") + " (*.pdf)|*.pdf";
-    public static string EditedName(string name) => L($"{name} (edited).pdf", $"{name} (معدل).pdf");
+    public static string EditedName(string name, string tag) => L($"{name} ({tag}).pdf", $"{name} ({tag}).pdf");
+    public static string TagDeleted => L("pages deleted", "بعد الحذف");
+    public static string TagNumbered => L("numbered", "مرقم");
+    public static string TagColors(ColorMode mode) => mode switch
+    {
+        ColorMode.BlackAndWhite => L("black and white", "أبيض وأسود"),
+        ColorMode.Tint => L("tinted", "بلون حبر"),
+        _ => L("greyscale", "رمادي"),
+    };
     public static string KeepOriginal => L("Choose another name. The file you opened is kept as it is.",
         "اختر اسماً آخر. يبقى الملف الذي فتحته كما هو.");
     public static string ChangedSinceOpened => L("The file has changed since it was opened. Open it again.",
@@ -301,8 +330,8 @@ public static class Strings
         "الطباعة على الوجهين في خمس خطوات، وتقلب الورق مرة واحدة.");
     public static string HelpChooseTitle => L("1. Choose your file", "1. اختر الملف");
     public static string HelpChooseText => L(
-        "Click Browse, or drag a PDF or Word file onto the window. Then say whether the document is Arabic or English. To delete pages or add page numbers first, use the PDF Tools menu.",
-        "اضغط «استعراض» أو اسحب ملف PDF أو Word إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية. ولحذف صفحات أو ترقيمها قبل الطباعة استخدم قائمة «أدوات PDF».");
+        "Click Browse, or drag a PDF or Word file onto the window. Then say whether the document is Arabic or English. To delete pages, add page numbers or change colours first, use the PDF Tools menu.",
+        "اضغط «استعراض» أو اسحب ملف PDF أو Word إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية. ولحذف صفحات أو ترقيمها أو تغيير ألوانها قبل الطباعة استخدم قائمة «أدوات PDF».");
     public static string HelpCheckTitle => L("2. Check before printing", "2. راجع قبل الطباعة");
     public static string HelpCheckText => L(
         "Check the printer, paper size and number of pages. Preview shows every sheet and prints nothing.",

@@ -131,9 +131,10 @@ which affects **page order only**.
     ├── WordConverter.cs             # Word file to PDF bytes, using the installed Microsoft Word
     ├── app.ico                      # Exe and window icon (16 to 256 px)
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
-    ├── PdfEditor.cs                 # Delete pages, add page numbers, page-list text (PDFsharp)
+    ├── PdfEditor.cs                 # Delete pages, add page numbers, change colours, page-list text (PDFsharp)
     ├── DeletePagesForm.cs           # Choosing pages to delete
     ├── PageNumbersForm.cs           # Page number options with preview
+    ├── ColorsForm.cs                # Colour options (greyscale, black and white, tint) with preview
     ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
@@ -328,12 +329,19 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 - `MainForm.EditAsync`: editing window, then Save dialog (cancelling returns to the window), then the new file
   is written and opened with `OpenFileAsync`. Saving over the opened file is refused. A PDF changed on disk
   since it was opened is not edited. A Word file is edited from its converted PDF.
+  The suggested name is `name (tag).pdf`, the tag being pages deleted, numbered, greyscale, black and white or tinted.
 - `DeletePages` copies the kept pages into a new document, so document-level items such as bookmarks can be lost.
 - `AddPageNumbers` appends to each page. `NumberOutline` builds the number as a GDI+ outline in Arial, placed
   on the page as seen; the preview and the output both use it. Outlines give Arabic shaping and need no PDF
   font. `Stamp` maps them through the crop box and rotation.
 - Even-page mirroring and the `of N` total follow the position in the file and the numbered range respectively.
 - The numbering language is chosen in the window; it does not follow the document language.
+- `ConvertColors` renders each page at 200 dpi (`PdfPageRenderer`), recolours it with `Recolor` (luminance
+  greyscale; threshold to black or white; tint maps black to the chosen colour and white to white) and draws it
+  as a full-page image on a new page of the same size. Black and white is saved as PNG, the others as JPEG
+  (quality 90). Text becomes a picture. The preview uses the same `Recolor`. True colorization of a black and
+  white original is not attempted; it would need an AI model. Added by request in v1.0.4; checked headlessly
+  on a generated PDF, not on paper.
 
 ---
 
@@ -359,7 +367,7 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 
 | Field | Type | Purpose |
 |---|---|---|
-| `_pdfMenu` > `_deletePagesItem` / `_numberPagesItem` | Menu items | "PDF Tools": open `DeletePagesForm` / `PageNumbersForm`; see 5.2. Disabled during a job |
+| `_pdfMenu` > `_deletePagesItem` / `_numberPagesItem` / `_colorsItem` | Menu items | "PDF Tools": open `DeletePagesForm` / `PageNumbersForm` / `ColorsForm`; see 5.2. Disabled during a job |
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
 | `_settingsMenu` > `_updateItem` | Menu item | "Check for updates", or "Install update N" once found; see 5.3. Disabled during a job |
@@ -603,6 +611,8 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
     count and the original is unchanged. Choosing the original's name is refused.
 19. Add page numbers to a real Arabic and a real English document (also a scanned or landscape one): the
     saved file matches the preview in both numbering languages. Do this from a Word file once.
+19b. Change colours: greyscale, black and white and tint on a coloured and a scanned document; the preview
+    matches the saved file, page count and sizes are unchanged, and the original is unchanged.
 20. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 21. Install a release, then publish a newer one. At the next start the app offers it: No leaves the app as it is,
     with "Install update" in Settings; Yes downloads, closes and runs the setup, and the new version number
@@ -632,7 +642,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 | Render quality | `MainForm.PrintDpi` |
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
-| Deleting pages, page numbers | `PdfEditor.cs`, `DeletePagesForm.cs`, `PageNumbersForm.cs` |
+| Deleting pages, page numbers, colours | `PdfEditor.cs`, `DeletePagesForm.cs`, `PageNumbersForm.cs`, `ColorsForm.cs` |
 | Any on-screen text | `Strings.cs` (both languages) |
 | Colours and button style | `Theme.cs` |
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |

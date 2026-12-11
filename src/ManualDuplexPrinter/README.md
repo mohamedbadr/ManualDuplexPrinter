@@ -60,7 +60,7 @@ The **About** item in the menu shows the version and how to contact the develope
 the first time you run the app. Hold the mouse over a setting or button to see what it does.
 
 ## Editing before printing
-With a file open, the **PDF Tools** menu offers two tools. Each saves a **new PDF** and opens it straight away,
+With a file open, the **PDF Tools** menu offers three tools. Each saves a **new PDF** and opens it straight away,
 ready to print. The file you opened is never changed. You can use one tool after the other.
 
 - **Delete pages**: click the pages to remove (they are crossed out), or type them, such as `2, 5-7`.
@@ -68,6 +68,12 @@ ready to print. The file you opened is never changed. You can use one tool after
   English or Arabic, the text (`1`, `1 / 10`, `Page 1`, `Page 1 of 10`), the first number, the range of pages,
   the size and bold. **Opposite side on even pages** is for book-like printing. The preview shows each page.
 
+- **Change colours**: turn a coloured document into greyscale or pure black and white (with a setting for how
+  dark a pixel must be to print black), or give black ink a colour (a tint, chosen from a colour dialog; white
+  stays white). It cannot restore the real colours of a black and white original. Every page is redrawn at
+  200 dpi as a picture, so the text can no longer be selected or searched and the file may be larger.
+
+The suggested file name says what was done, such as `Report (numbered).pdf`, `Report (pages deleted).pdf`, `Report (greyscale).pdf`.
 They work on Word files too; the result is a PDF.
 
 ## How a job runs
@@ -98,8 +104,8 @@ They work on Word files too; the result is a PDF.
 | `WordConverter.cs` | Turns a Word file into a PDF using Microsoft Word |
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
-| `PdfEditor.cs` | Deletes pages and adds page numbers (PDFsharp) |
-| `DeletePagesForm.cs` / `PageNumbersForm.cs` | Windows for those two tools |
+| `PdfEditor.cs` | Deletes pages, adds page numbers, changes colours (PDFsharp) |
+| `DeletePagesForm.cs` / `PageNumbersForm.cs` / `ColorsForm.cs` | Windows for those three tools |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
 | `UpdateChecker.cs` | Finds and downloads a newer release from GitHub |
 | `Strings.cs` | All on-screen text in English and Arabic |
