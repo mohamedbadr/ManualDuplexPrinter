@@ -11,6 +11,8 @@ public sealed class AppSettings
     /// <summary>Language of the app's own labels and messages.</summary>
     public bool ArabicInterface { get; set; }
     public bool ShowLog { get; set; }
+    /// <summary>"How to use" opens by itself until this is set.</summary>
+    public bool HelpShown { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

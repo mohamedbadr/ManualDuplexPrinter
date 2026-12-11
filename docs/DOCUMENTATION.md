@@ -74,6 +74,9 @@ which affects **page order only**.
 - "adjust the form heigh according to the visibility of the logs don't make the height fixed"
 - "create installer package and make this app available to run on all windows versions"
 - "make the version increase automatically"
+- Help the user use the application. Agreed: a "How to use" window, tooltips, and a picture guide at
+  the flip step. The picture guide, and a flip drawing in "How to use", are **not built yet**: they
+  wait for a paper test that shows how the stack must be reloaded.
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -115,6 +118,7 @@ which affects **page order only**.
     ├── Strings.cs                   # Every on-screen text, English and Arabic side by side
     ├── Dialogs.cs                   # Message dialogs with localized buttons and right-to-left layout
     ├── AboutForm.cs                 # About window: description, version, developer and email
+    ├── HelpForm.cs                  # "How to use" window: the steps of a job with icons
     ├── Theme.cs                     # Colours, header band, button and menu styles shared by the windows
     ├── ProgressLine.cs              # Thin accent-coloured progress bar
     └── README.md                    # User-facing build and usage notes
@@ -284,7 +288,9 @@ match, and the order flag matches.
 |---|---|---|
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
+| `_helpItem` | Menu item | Opens `HelpForm` (F1). Also opened once by `OnShown`, until `HelpShown` is saved |
 | `_aboutItem` | Menu item | Opens `AboutForm` |
+| `_tips` | ToolTip | Hints on the settings and buttons, set by `ApplyTips`. Windows shows none on a disabled control |
 | `_fileBox` | TextBox (read-only) | Shows the chosen PDF path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
@@ -384,24 +390,27 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 counts, paper out, jams and similar appear only if the driver and connection report them. A
 healthy job deleted so quickly that it is never seen as deleting counts as printed.
 
-### 6.4.2 Following the printer itself (`WaitForPrinterAsync`)
+### 6.4.2 The printer's own status (`WatchPrinterAsync`)
 
 Requested as "the logs reflect the live status of the printer", after a pass was logged as finished
-while the printer was still printing it.
+while the printer was still printing it. The first version waited for the printer to say it was idle;
+the user then reported that the printer had completed and the app did not respond. **Nothing waits
+for this status now.**
 
 `PrintQueue.ReadPrinterState(printer)` reads the `STATUS:` field of the printer's IEEE 1284 device ID
-through the Windows Bidi interface (`IBidiSpl`). It runs after the pass has left the queue.
+through the Windows Bidi interface (`IBidiSpl`). `WatchPrinter` starts reading it in the background
+when the flip prompt appears and when the job ends. Continue, Reset and a new job stop it.
 
 | What the printer reports | Result |
 |---|---|
-| Anything but idle, such as `BUSY` | Status says it is still printing; moving bar; **All sheets are out** button |
-| `IDLE`, `READY`, `SLEEP` or `POWERSAVE` three times, 2 s apart | Log that the printer has finished |
-| No status field (3 tries), or silent for 30 tries after answering | Log that it does not report; do not wait |
+| Anything but idle, such as `BUSY` | Logged once per change |
+| `IDLE`, `READY`, `SLEEP` or `POWERSAVE` three times, 2 s apart | Logged; the status line says the printer has finished |
+| No status field (3 tries), or silent for 30 tries after answering | Logged; stop reading |
+| Still not idle after about 15 minutes | Stop reading |
 
-Observed on the HP Color Laser 150 over USB: `BUSY` for minutes after the queue emptied, then `IDLE`,
-several minutes after the last sheet by the user's report. It was also seen to read `BUSY` again later
-with an empty queue; the cause is not known. Hence the button, which goes to the flip prompt and never
-straight to pass 2. Microsoft Print to PDF and OneNote report nothing. Network printers are untested.
+Observed on the HP Color Laser 150 over USB: `BUSY` for minutes after the last sheet, once for more
+than half an hour with an empty queue; the cause is not known. Microsoft Print to PDF and OneNote
+report nothing. Network printers are untested.
 
 ### 6.5 Flip prompt (`WaitForFlipAsync`)
 
@@ -500,7 +509,10 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 13. Pause the printer's queue, then start a job. The status shows the pause, no flip prompt appears, and resuming the queue lets the job continue.
 14. Delete a paused job from the queue. The app asks whether it printed; answering No marks the pass as not done.
 15. Choose Settings > Interface language > العربية: the window is mirrored, labels, dialogs and preview are Arabic, and the document language, file, printer and paper are unchanged. Reopen the app: Arabic is still shown.
-16. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+16. Start with no `settings.json`: "How to use" opens by itself, and not on the next start. F1 and the menu
+    open it again. In both interface languages the five steps fit, and hovering over a setting shows its
+    tooltip.
+17. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 

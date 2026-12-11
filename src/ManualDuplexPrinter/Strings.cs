@@ -140,21 +140,20 @@ public static class Strings
         $"المرحلة 2 من 2: ظهور الأوراق. الصفحات: {pages}");
     public static string PassFinished(string pass) => L($"{pass}: the printer reports it has finished.",
         $"{pass}: أفادت الطابعة بأنها انتهت.");
-    public static string StillPrinting(string pass) => L(
-        $"{pass}: the printer is still printing. Wait for the last sheet.",
-        $"{pass}: ما زالت الطابعة تطبع. انتظر خروج آخر ورقة.");
     public static string PrinterReports(string pass, string state) => L($"{pass}: the printer reports \"{state}\".",
         $"{pass}: حالة الطابعة «{state}».");
     public static string PrinterDoesNotReport(string pass) => L(
         $"{pass}: sent to the printer, which does not report when it finishes. Wait for the last sheet.",
         $"{pass}: أُرسلت إلى الطابعة، وهي لا تبلّغ عن انتهائها. انتظر خروج آخر ورقة.");
-    public static string SheetsAreOut => L("All sheets are out", "خرجت كل الأوراق");
-    public static string YouSaidSheetsOut(string pass) => L($"{pass}: you confirmed all sheets are out.",
-        $"{pass}: أكدت خروج كل الأوراق.");
     public static string FlipInstruction(int sheets) => L(
         $"When all {sheets} sheet(s) are out, turn the stack over along the long edge and reload it. Then click Continue.",
         $"بعد خروج جميع الأوراق (عددها {sheets})، اقلب الرزمة على الحافة الطويلة وأعد وضعها، ثم اضغط «متابعة».");
-    public static string Finished => L("Finished. All pages were sent to the printer.", "انتهى. أُرسلت جميع الصفحات إلى الطابعة.");
+    public static string PrinterDoneFlip(int sheets) => L(
+        $"The printer has finished. Turn the {sheets} sheet(s) over along the long edge, reload, then click Continue.",
+        $"انتهت الطابعة. اقلب الأوراق (عددها {sheets}) على الحافة الطويلة وأعد وضعها، ثم اضغط «متابعة».");
+    public static string Finished => L("All pages were sent to the printer. Wait for the last sheet.",
+        "أُرسلت جميع الصفحات إلى الطابعة. انتظر خروج آخر ورقة.");
+    public static string PrinterDone => L("Finished. The printer reports it is done.", "انتهى. أفادت الطابعة بأنها انتهت.");
     public static string JobComplete => L("Job complete.", "اكتملت الطباعة.");
     public static string Cancelled(bool frontSaved) => frontSaved
         ? L("Cancelled. Pass 1 is saved; start the same file again to resume.",
@@ -217,6 +216,51 @@ public static class Strings
     public static string Printing => L("printing", "جارٍ الطباعة");
     public static string Preparing => L("preparing", "جارٍ التحضير");
     public static string Queued => L("waiting in the queue", "في قائمة الانتظار");
+
+    // ---- How to use ------------------------------------------------------
+    public static string HelpMenu => L("&How to use", "طريقة الاستخدام");
+    public static string HelpTitle => L("How to use", "طريقة الاستخدام");
+    public static string HelpSubtitle => L("Printing on both sides takes five steps. You turn the paper over once.",
+        "الطباعة على الوجهين في خمس خطوات، وتقلب الورق مرة واحدة.");
+    public static string HelpChooseTitle => L("1. Choose your PDF", "1. اختر ملف PDF");
+    public static string HelpChooseText => L(
+        "Click Browse, or drag the file onto the window. Then say whether the document is Arabic or English.",
+        "اضغط «استعراض» أو اسحب الملف إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية.");
+    public static string HelpCheckTitle => L("2. Check before printing", "2. راجع قبل الطباعة");
+    public static string HelpCheckText => L(
+        "Check the printer, paper size and number of pages. Preview shows every sheet and prints nothing.",
+        "تأكد من الطابعة وحجم الورق وعدد الصفحات. زر «معاينة» يعرض كل ورقة دون أن يطبع شيئاً.");
+    public static string HelpFrontTitle => L("3. Print the front sides", "3. اطبع وجوه الأوراق");
+    public static string HelpFrontText => L(
+        "Click Start job and confirm. Wait until the last sheet is out.",
+        "اضغط «بدء الطباعة» وأكّد، ثم انتظر خروج آخر ورقة.");
+    public static string HelpFlipTitle => L("4. Turn the stack over", "4. اقلب الرزمة");
+    public static string HelpFlipText => L(
+        "Turn the stack over along the long edge, put it back in the printer, then click Continue.",
+        "اقلب الرزمة على الحافة الطويلة وأعدها إلى الطابعة، ثم اضغط «متابعة».");
+    public static string HelpBackTitle => L("5. Collect your pages", "5. استلم أوراقك");
+    public static string HelpBackText => L(
+        "The back sides are printed. If you stopped at step 4, start the same file again to resume.",
+        "تُطبع ظهور الأوراق. وإن توقفت عند الخطوة 4، فابدأ الملف نفسه من جديد للمتابعة.");
+    public static string HelpTip => L(
+        "First time with this printer? Try a document of 5 pages, to check how to reload the paper.",
+        "أول استخدام لهذه الطابعة؟ جرّب مستنداً من 5 صفحات لتتأكد من طريقة إعادة وضع الورق.");
+
+    // ---- Tooltips --------------------------------------------------------
+    public static string DocumentLanguageTip => L("The language of the PDF. It sets the page order.",
+        "لغة ملف PDF، وهي تحدد ترتيب الصفحات.");
+    public static string ReverseOrderTip => L("Set by the document language. Change it only if the pages come out in the wrong order.",
+        "تضبطه لغة المستند. غيّره فقط إذا خرجت الصفحات بترتيب خاطئ.");
+    public static string PrinterTip => L("The printer that gets both passes.", "الطابعة التي تُرسل إليها المرحلتان.");
+    public static string PaperTip => L("The size of the paper loaded in the printer.", "حجم الورق الموجود في الطابعة.");
+    public static string PagesTip => L("Counted from the first page. Lower it to print only the start of the document.",
+        "تُحسب من الصفحة الأولى. قلّل العدد لطباعة بداية المستند فقط.");
+    public static string PreviewTip => L("See the front and back of each sheet. Nothing is printed.",
+        "عرض وجه كل ورقة وظهرها دون طباعة أي شيء.");
+    public static string StartTip => L("Asks you to confirm, then prints the front sides.", "يطلب التأكيد ثم يطبع وجوه الأوراق.");
+    public static string ContinueTip => L("Click after the stack is turned over and back in the printer.",
+        "اضغط بعد قلب الرزمة وإعادتها إلى الطابعة.");
+    public static string ResetTip => L("Clears the window, after you confirm.", "يمسح محتوى النافذة بعد التأكيد.");
 
     // ---- About window ----------------------------------------------------
     public static string AboutMenu => L("&About", "حول البرنامج");

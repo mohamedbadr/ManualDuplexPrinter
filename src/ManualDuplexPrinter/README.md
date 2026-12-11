@@ -41,6 +41,10 @@ shorter or taller to match.
 
 The **About** item in the menu shows the version and how to contact the developer.
 
+## Help in the app
+**How to use** in the menu (or **F1**) shows the five steps of a job with pictures. It also opens by itself
+the first time you run the app. Hold the mouse over a setting or button to see what it does.
+
 ## How a job runs
 1. **Browse** for a PDF, or drag one onto the dashed drop area (anywhere on the window works). The page count is detected automatically.
    Only PDF files are accepted, one at a time.
@@ -51,9 +55,9 @@ The **About** item in the menu shows the version and how to contact the develope
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages. The app then shows what the printer's queue reports (such as
      printing, paused or out of paper) until the job has left it.
-   - If your printer reports its own status, the app then waits while it says it is busy. Some are
-     slow to say they have stopped: once the paper has stopped, click **All sheets are out**.
-   - Flip and reload the stack, then click **Continue (stack flipped)**.
+   - When all the sheets are out, flip and reload the stack, then click **Continue (stack flipped)**.
+     You do not have to wait for the app: if your printer says it has finished, the status says so, but
+     some printers are very late saying it.
    - Pass 2 prints the even pages (in reverse for English).
 6. **Reset** asks for confirmation, then returns the app to how it was at startup. While waiting for the printer or at
    the flip step it also abandons the current job; you can resume it by starting the same file again.
@@ -72,6 +76,7 @@ The **About** item in the menu shows the version and how to contact the develope
 | `Strings.cs` | All on-screen text in English and Arabic |
 | `Dialogs.cs` | Message dialogs in the interface language |
 | `AboutForm.cs` | About window |
+| `HelpForm.cs` | "How to use" window |
 | `Theme.cs` / `ProgressLine.cs` | Shared colours and styles; progress bar |
 | `Program.cs` | Entry point |
 

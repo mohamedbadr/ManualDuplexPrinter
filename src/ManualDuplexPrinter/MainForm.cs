@@ -26,7 +26,9 @@ public sealed class MainForm : Form
     };
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
+    private readonly ToolStripMenuItem _helpItem = new() { ShortcutKeys = Keys.F1 };
     private readonly ToolStripMenuItem _aboutItem = new();
+    private readonly ToolTip _tips = new() { AutoPopDelay = 15000 };
     private readonly ToolStripMenuItem _showLogItem = new();
     // Each language is listed under its own name, so it can be found from the other one.
     private readonly ToolStripMenuItem _englishInterfaceItem = new("English");
@@ -51,8 +53,6 @@ public sealed class MainForm : Form
     private readonly Button _previewButton = new();
     private readonly Button _continueButton = new() { Enabled = false };
     private readonly Button _resetButton = new();
-    // Shown only while the printer says it is busy, for when it is slow to say it has stopped.
-    private readonly Button _sheetsOutButton = new() { Visible = false };
 
     private readonly Label _stepLabel = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f) };
     private readonly ProgressLine _progress = new() { Dock = DockStyle.Fill };
@@ -79,10 +79,11 @@ public sealed class MainForm : Form
     private PdfPageRenderer _renderer;
     private string _pdfPath = "";
     private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
-    private CancellationTokenSource _queueWait;     // set only while following a pass in the queue or printer
-    private TaskCompletionSource _sheetsOut;        // set only while waiting for the printer to be idle
+    private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
+    private bool _helpShown;                         // "How to use" has opened by itself before
+    private CancellationTokenSource _watch;          // set while the printer's own status is being read
     private TableLayoutPanel _body;                  // everything below the header
     private int _contentHeight;                      // what the body needs without the log
     private int _logHeight;                          // height the log gets when it is shown
@@ -109,8 +110,10 @@ public sealed class MainForm : Form
     private void ResetToStartup()
     {
         _starting = true;
+        StopWatching();
         var settings = AppSettings.Load();
         Strings.Arabic = settings.ArabicInterface;
+        _helpShown = settings.HelpShown;
 
         _renderer?.Dispose();
         _renderer = null;
@@ -139,6 +142,16 @@ public sealed class MainForm : Form
         _body.PerformLayout();
         FitHeight();
         CenterToScreen();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (_helpShown) return;
+
+        ShowHelp();
+        _helpShown = true;
+        RememberChoices();
     }
 
     /// <summary>
@@ -172,6 +185,7 @@ public sealed class MainForm : Form
         _versionLabel.Text = Strings.Version(typeof(MainForm).Assembly.GetName().Version.ToString(3));
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
+        _helpItem.Text = Strings.HelpMenu;
         _aboutItem.Text = Strings.AboutMenu;
         _showLogItem.Text = Strings.ShowLogMenu;
         _englishInterfaceItem.Checked = !arabic;
@@ -185,7 +199,7 @@ public sealed class MainForm : Form
         _startButton.Text = Strings.StartJob;
         _continueButton.Text = Strings.Continue;
         _resetButton.Text = Strings.Reset;
-        _sheetsOutButton.Text = Strings.SheetsAreOut;
+        ApplyTips();
         _pageCountLabel.Text = _renderer == null ? Strings.OpenPdfFirst : Strings.PagesDetected(_renderer.PageCount);
         SetStep(_renderer == null ? Strings.Idle : Strings.ReadyToStart);
         UpdateDropZone();
@@ -193,6 +207,21 @@ public sealed class MainForm : Form
 
         if (paper != null) _paperCombo.SelectedItem = paper;
         UpdateSummary();
+    }
+
+    private void ApplyTips()
+    {
+        _tips.SetToolTip(_englishRadio, Strings.DocumentLanguageTip);
+        _tips.SetToolTip(_arabicRadio, Strings.DocumentLanguageTip);
+        _tips.SetToolTip(_reverseCheck, Strings.ReverseOrderTip);
+        _tips.SetToolTip(_printerCombo, Strings.PrinterTip);
+        _tips.SetToolTip(_paperCombo, Strings.PaperTip);
+        // The number box is covered by its own parts, which each need the tip.
+        foreach (Control part in _pagesUpDown.Controls) _tips.SetToolTip(part, Strings.PagesTip);
+        _tips.SetToolTip(_previewButton, Strings.PreviewTip);
+        _tips.SetToolTip(_startButton, Strings.StartTip);
+        _tips.SetToolTip(_continueButton, Strings.ContinueTip);
+        _tips.SetToolTip(_resetButton, Strings.ResetTip);
     }
 
     // ---- Layout ---------------------------------------------------------
@@ -216,8 +245,7 @@ public sealed class MainForm : Form
         Theme.Primary(_startButton);
         Theme.Primary(_continueButton);
         Theme.Secondary(_resetButton);
-        Theme.Secondary(_sheetsOutButton);
-        foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton, _sheetsOutButton })
+        foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton })
         {
             button.AutoSize = true;
             button.MinimumSize = new Size(Px(108), Px(36));
@@ -271,9 +299,6 @@ public sealed class MainForm : Form
         _progress.Height = Px(6);
         _progress.Margin = new Padding(Px(3), 0, Px(3), Px(8));
         AddWide(root, _progress);
-        // Under the status, well away from Continue, so a double click cannot start pass 2.
-        _sheetsOutButton.Margin = new Padding(Px(3), 0, Px(3), Px(8));
-        AddWide(root, _sheetsOutButton);
 
         root.Layout += (_, _) =>
         {
@@ -315,6 +340,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_showLogItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
         menu.Items.Add(_settingsMenu);
+        menu.Items.Add(_helpItem);
         menu.Items.Add(_aboutItem);
 
         // Docked controls are placed last-added first: menu, then header, then the rest.
@@ -392,6 +418,7 @@ public sealed class MainForm : Form
     {
         _englishInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: false);
         _arabicInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: true);
+        _helpItem.Click += (_, _) => ShowHelp();
         _aboutItem.Click += (_, _) => ShowAbout();
         _showLogItem.Click += (_, _) => { ShowLog(!_showLogItem.Checked); RememberChoices(); };
         _browseButton.Click += BrowseButton_Click;
@@ -414,7 +441,6 @@ public sealed class MainForm : Form
         _startButton.Click += StartButton_Click;
         _previewButton.Click += (_, _) => ShowPreview();
         _continueButton.Click += (_, _) => _flipGate?.TrySetResult(true);
-        _sheetsOutButton.Click += (_, _) => _sheetsOut?.TrySetResult();
         _resetButton.Click += ResetButton_Click;
 
         FormClosing += (_, e) =>
@@ -448,6 +474,13 @@ public sealed class MainForm : Form
         _body.PerformLayout();
         if (changed) FitHeight();
         if (show) _log.ScrollToCaret();
+    }
+
+    private void ShowHelp()
+    {
+        using var help = new HelpForm();
+        help.Icon = Icon;
+        help.ShowDialog(this);
     }
 
     private void ShowAbout()
@@ -496,6 +529,7 @@ public sealed class MainForm : Form
             Printer = _printerCombo.SelectedItem as string,
             ArabicInterface = Strings.Arabic,
             ShowLog = _showLogItem.Checked,
+            HelpShown = _helpShown,
         }.Save();
     }
 
@@ -671,10 +705,13 @@ public sealed class MainForm : Form
     // ---- The job --------------------------------------------------------
     private async Task RunJobAsync(JobState state, DuplexPlan plan)
     {
+        StopWatching();   // of an earlier job
         SetRunning(true);
 
         string printer = (string)_printerCombo.SelectedItem;
         var paper = (PaperSize)_paperCombo.SelectedItem;
+        // The last pass this run sent to the printer, whose end is still to be reported.
+        string sent = null;
 
         try
         {
@@ -692,14 +729,23 @@ public sealed class MainForm : Form
                     JobState.Clear();
                     throw new OperationCanceledException();
                 }
-                await WaitForPrinterAsync(printer, document, Strings.FrontPass);
+                if (document != null) sent = Strings.FrontPass;
             }
 
             if (!state.BackPassDone)
             {
                 if (plan.BackPass.Count > 0)
                 {
-                    await WaitForFlipAsync(Strings.FlipInstruction(plan.FrontPass.Count));
+                    int sheets = plan.FrontPass.Count;
+                    if (sent != null) WatchPrinter(printer, sent, () => SetStep(Strings.PrinterDoneFlip(sheets)));
+                    try
+                    {
+                        await WaitForFlipAsync(Strings.FlipInstruction(sheets));
+                    }
+                    finally
+                    {
+                        StopWatching();
+                    }
                 }
 
                 Log(Strings.BackPassStart(Describe(plan.BackPass)));
@@ -712,12 +758,20 @@ public sealed class MainForm : Form
                     state.Save();
                     throw new OperationCanceledException();
                 }
-                await WaitForPrinterAsync(printer, document, Strings.BackPass);
+                if (document != null) sent = Strings.BackPass;
             }
 
             JobState.Clear();
             SetStep(Strings.Finished);
             Log(Strings.JobComplete);
+            if (sent != null)
+            {
+                WatchPrinter(printer, sent, () =>
+                {
+                    // Leave the status alone if something else has been done since.
+                    if (_stepLabel.Text == Strings.Finished) SetStep(Strings.PrinterDone);
+                });
+            }
         }
         catch (OperationCanceledException)
         {
@@ -886,81 +940,67 @@ public sealed class MainForm : Form
         }
     }
 
-    /// <summary>
-    /// After a pass has left the Windows queue, waits while the printer itself says it is busy, and
-    /// logs a pass as finished only when the printer says so. A printer that reports nothing is not
-    /// waited for. "All sheets are out" ends the wait; Reset ends it with OperationCanceledException.
-    /// </summary>
-    private async Task WaitForPrinterAsync(string printer, string document, string passName)
+    // ---- The printer's own status ----------------------------------------
+    // Only ever extra information: some printers go on saying they are busy long after the last
+    // sheet (the HP Color Laser 150 over USB does), so nothing waits for it.
+    private void WatchPrinter(string printer, string passName, Action whenIdle)
     {
-        if (document == null) return;
+        StopWatching();
+        _watch = new CancellationTokenSource();
+        _ = WatchPrinterAsync(printer, passName, whenIdle, _watch.Token);
+    }
 
-        using var cancel = new CancellationTokenSource();
-        var sheetsOut = new TaskCompletionSource();
-        _queueWait = cancel;
-        _sheetsOut = sheetsOut;
-        _resetButton.Enabled = true;
-        try
+    private void StopWatching()
+    {
+        _watch?.Cancel();
+        _watch = null;
+    }
+
+    /// <summary>
+    /// Logs what the printer says until it says it is idle, then calls <paramref name="whenIdle"/>.
+    /// Gives up after about 15 minutes, or if the printer reports nothing.
+    /// </summary>
+    private async Task WatchPrinterAsync(string printer, string passName, Action whenIdle, CancellationToken cancel)
+    {
+        bool reported = false;   // whether the printer has ever answered
+        int silent = 0, idle = 0;
+        string lastState = null;
+        for (int i = 0; i < 450; i++)
         {
-            bool reported = false;   // whether the printer has ever answered
-            int silent = 0, idle = 0;
-            string lastState = null;
-            while (true)
+            string state = await Task.Run(() => PrintQueue.ReadPrinterState(printer));
+            if (cancel.IsCancellationRequested) return;
+
+            if (state == null)
             {
-                var read = Task.Run(() => PrintQueue.ReadPrinterState(printer));
-                await Task.WhenAny(read, sheetsOut.Task, Task.Delay(Timeout.Infinite, cancel.Token));
-                cancel.Token.ThrowIfCancellationRequested();
-                if (sheetsOut.Task.IsCompleted)
+                // It can miss a few answers while busy receiving data.
+                idle = 0;
+                if (++silent >= (reported ? 30 : 3))
                 {
-                    Log(Strings.YouSaidSheetsOut(passName));
+                    Log(Strings.PrinterDoesNotReport(passName));
                     return;
                 }
-
-                string state = await read;
-                if (state == null)
-                {
-                    // It can miss a few answers while busy receiving data.
-                    idle = 0;
-                    if (++silent >= (reported ? 30 : 3))
-                    {
-                        Log(Strings.PrinterDoesNotReport(passName));
-                        return;
-                    }
-                }
-                else
-                {
-                    reported = true;
-                    silent = 0;
-                    if (PrintQueue.IsIdle(state))
-                    {
-                        // Asked three times, in case it has not started on the pages yet.
-                        if (++idle >= 3)
-                        {
-                            Log(Strings.PassFinished(passName));
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        idle = 0;
-                        _progress.Style = ProgressBarStyle.Marquee;
-                        _sheetsOutButton.Visible = true;
-                        SetStep(Strings.StillPrinting(passName));
-                        if (state != lastState) Log(Strings.PrinterReports(passName, state));
-                        lastState = state;
-                    }
-                }
-                await Task.WhenAny(Task.Delay(2000, cancel.Token), sheetsOut.Task);
-                cancel.Token.ThrowIfCancellationRequested();
             }
-        }
-        finally
-        {
-            _queueWait = null;
-            _sheetsOut = null;
-            _sheetsOutButton.Visible = false;
-            _resetButton.Enabled = false;
-            _progress.Style = ProgressBarStyle.Blocks;
+            else
+            {
+                reported = true;
+                silent = 0;
+                if (!PrintQueue.IsIdle(state))
+                {
+                    idle = 0;
+                    if (state != lastState) Log(Strings.PrinterReports(passName, state));
+                    lastState = state;
+                }
+                else if (++idle >= 3)   // asked three times, in case it has not started on the pages yet
+                {
+                    Log(Strings.PassFinished(passName));
+                    whenIdle();
+                    return;
+                }
+            }
+
+            // Cancelling ends the delay without an exception.
+            await Task.WhenAny(Task.Delay(2000, cancel));
+            if (cancel.IsCancellationRequested) return;
         }
     }
 
