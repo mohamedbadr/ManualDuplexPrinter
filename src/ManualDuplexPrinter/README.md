@@ -39,6 +39,8 @@ The **About** item in the menu shows the version and how to contact the develope
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages. The app then shows what the printer's queue reports (such as
      printing, paused or out of paper) until the job has left it.
+   - If your printer reports its own status, the app then waits while it says it is busy. Some are
+     slow to say they have stopped: once the paper has stopped, click **All sheets are out**.
    - Flip and reload the stack, then click **Continue (stack flipped)**.
    - Pass 2 prints the even pages (in reverse for English).
 6. **Reset** asks for confirmation, then returns the app to how it was at startup. While waiting for the printer or at
@@ -72,7 +74,8 @@ The **About** item in the menu shows the version and how to contact the develope
   side comes out upside down. The flip is assumed to be on the long edge.
 - **Printer status** comes from the Windows print queue of the printer you selected. How much it
   shows depends on that printer's driver: some report no page count or paper problems. A job
-  leaving the queue means Windows has sent it, so check that all sheets are out before flipping.
+  leaving the queue only means Windows has sent it. Some printers also report their own status (the
+  HP Color Laser 150 over USB does); with others, check that all sheets are out before flipping.
   If a stuck job disappears from the queue, the app asks whether it printed.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
 - Page count can only be lowered below the detected total, not raised.

@@ -138,8 +138,19 @@ public static class Strings
         $"المرحلة 1 من 2: وجوه الأوراق. الصفحات: {pages}");
     public static string BackPassStart(string pages) => L($"Pass 2 of 2: back sides. Pages: {pages}",
         $"المرحلة 2 من 2: ظهور الأوراق. الصفحات: {pages}");
-    public static string FrontPassFinished => L("Pass 1 finished.", "انتهت المرحلة 1.");
-    public static string BackPassFinished => L("Pass 2 finished.", "انتهت المرحلة 2.");
+    public static string PassFinished(string pass) => L($"{pass}: the printer reports it has finished.",
+        $"{pass}: أفادت الطابعة بأنها انتهت.");
+    public static string StillPrinting(string pass) => L(
+        $"{pass}: the printer is still printing. Wait for the last sheet.",
+        $"{pass}: ما زالت الطابعة تطبع. انتظر خروج آخر ورقة.");
+    public static string PrinterReports(string pass, string state) => L($"{pass}: the printer reports \"{state}\".",
+        $"{pass}: حالة الطابعة «{state}».");
+    public static string PrinterDoesNotReport(string pass) => L(
+        $"{pass}: sent to the printer, which does not report when it finishes. Wait for the last sheet.",
+        $"{pass}: أُرسلت إلى الطابعة، وهي لا تبلّغ عن انتهائها. انتظر خروج آخر ورقة.");
+    public static string SheetsAreOut => L("All sheets are out", "خرجت كل الأوراق");
+    public static string YouSaidSheetsOut(string pass) => L($"{pass}: you confirmed all sheets are out.",
+        $"{pass}: أكدت خروج كل الأوراق.");
     public static string FlipInstruction(int sheets) => L(
         $"When all {sheets} sheet(s) are out, turn the stack over along the long edge and reload it. Then click Continue.",
         $"بعد خروج جميع الأوراق (عددها {sheets})، اقلب الرزمة على الحافة الطويلة وأعد وضعها، ثم اضغط «متابعة».");
@@ -174,7 +185,8 @@ public static class Strings
     public static string YouAnswered(string pass, bool printed) => printed
         ? L($"{pass}: you answered that the pass printed.", $"{pass}: أجبت بأن المرحلة طُبعت.")
         : L($"{pass}: you answered that the pass did not print.", $"{pass}: أجبت بأن المرحلة لم تُطبع.");
-    public static string LeftQueue(string pass) => L($"{pass}: the job has left the print queue.", $"{pass}: خرجت المهمة من قائمة الطباعة.");
+    public static string LeftQueue(string pass) => L($"{pass}: Windows has sent it all to the printer.",
+        $"{pass}: أرسلها Windows بالكامل إلى الطابعة.");
     public static string DeletedFromQueue(string pass) => L($"{pass}: the job was deleted from the print queue.",
         $"{pass}: حُذفت المهمة من قائمة الطباعة.");
     public static string QueueReports(string pass, string status) => L($"{pass}: printer queue reports \"{status}\".",

@@ -369,15 +369,34 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 | What the queue shows | Result |
 |---|---|
 | Job waiting, printing or held up | Status line shows the problem or activity; keep waiting |
-| Job marked printed or complete | Pass done |
+| Job marked printed or complete | Pass sent (then see 6.4.2) |
 | Job marked deleting | Pass cancelled, not saved |
-| Job gone, no problem when last seen | Pass done |
+| Job gone, no problem when last seen | Pass sent (then see 6.4.2) |
 | Job gone, had a problem when last seen | Ask "Did all the sheets of this pass print?" (default No) |
 | Queue cannot be read three times in a row | Log it and treat the pass as sent |
 
 **Limits.** "Done" means Windows finished sending the job, not that the paper is out. Page
 counts, paper out, jams and similar appear only if the driver and connection report them. A
 healthy job deleted so quickly that it is never seen as deleting counts as printed.
+
+### 6.4.2 Following the printer itself (`WaitForPrinterAsync`)
+
+Requested as "the logs reflect the live status of the printer", after a pass was logged as finished
+while the printer was still printing it.
+
+`PrintQueue.ReadPrinterState(printer)` reads the `STATUS:` field of the printer's IEEE 1284 device ID
+through the Windows Bidi interface (`IBidiSpl`). It runs after the pass has left the queue.
+
+| What the printer reports | Result |
+|---|---|
+| Anything but idle, such as `BUSY` | Status says it is still printing; moving bar; **All sheets are out** button |
+| `IDLE`, `READY`, `SLEEP` or `POWERSAVE` three times, 2 s apart | Log that the printer has finished |
+| No status field (3 tries), or silent for 30 tries after answering | Log that it does not report; do not wait |
+
+Observed on the HP Color Laser 150 over USB: `BUSY` for minutes after the queue emptied, then `IDLE`,
+several minutes after the last sheet by the user's report. It was also seen to read `BUSY` again later
+with an empty queue; the cause is not known. Hence the button, which goes to the flip prompt and never
+straight to pass 2. Microsoft Print to PDF and OneNote report nothing. Network printers are untested.
 
 ### 6.5 Flip prompt (`WaitForFlipAsync`)
 

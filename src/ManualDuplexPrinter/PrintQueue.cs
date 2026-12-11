@@ -93,6 +93,61 @@ public static class PrintQueue
         }
     }
 
+    /// <summary>
+    /// What the printer itself says it is doing, such as "BUSY" or "IDLE". A job leaves the Windows
+    /// queue once its data is sent, often long before the paper stops, so this is read afterwards.
+    /// It is the STATUS field of the printer's device ID, read through Windows' two-way (Bidi)
+    /// interface. Many printers and connections have no such field: returns null then, or on any failure.
+    /// </summary>
+    public static string ReadPrinterState(string printerName)
+    {
+        IBidiSpl spooler = null;
+        IBidiRequest request = null;
+        try
+        {
+            spooler = (IBidiSpl)Create(BidiSplClass);
+            if (spooler.BindDevice(printerName, BidiAccessUser) != 0) return null;
+            try
+            {
+                request = (IBidiRequest)Create(BidiRequestClass);
+                request.SetSchema(@"\Printer.DeviceInfo:IEEE1284DeviceId");
+                if (spooler.SendRecv("Get", request) != 0 || request.GetEnumCount(out uint count) != 0 || count == 0)
+                    return null;
+                if (request.GetOutputData(0, out IntPtr schema, out _, out IntPtr data, out _) != 0)
+                    return null;
+
+                string deviceId = Marshal.PtrToStringUni(data);
+                Marshal.FreeCoTaskMem(schema);
+                Marshal.FreeCoTaskMem(data);
+                return StateFromDeviceId(deviceId);
+            }
+            finally
+            {
+                spooler.UnbindDevice();
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (request != null) Marshal.FinalReleaseComObject(request);
+            if (spooler != null) Marshal.FinalReleaseComObject(spooler);
+        }
+    }
+
+    /// <summary>Takes "IDLE" from an ID such as "MFG:HP;...;STATUS:IDLE;". Null if there is none.</summary>
+    public static string StateFromDeviceId(string deviceId) => deviceId?
+        .Split(';')
+        .Select(field => field.Trim())
+        .Where(field => field.StartsWith("STATUS:", StringComparison.OrdinalIgnoreCase))
+        .Select(field => field["STATUS:".Length..].Trim().ToUpperInvariant())
+        .FirstOrDefault(state => state.Length > 0);
+
+    /// <summary>Whether a state from <see cref="ReadPrinterState"/> means printing is over.</summary>
+    public static bool IsIdle(string state) => state is "IDLE" or "READY" or "SLEEP" or "POWERSAVE";
+
     private static QueueState StateOf(uint status)
     {
         // Checked first: a finished job can also be marked as deleting while it is cleared.
@@ -126,6 +181,32 @@ public static class PrintQueue
     {
         // PRINTER_INFO_6 is a single status DWORD.
         return GetPrinter(printer, 6, out uint status, sizeof(uint), out _) ? status : 0;
+    }
+
+    // From bidispl.h.
+    private static readonly Guid BidiSplClass = new("2A614240-A4C5-4C33-BD87-1BC709331639");
+    private static readonly Guid BidiRequestClass = new("B9162A23-45F9-47CC-80F5-FE0FE9B9E1A2");
+    private const uint BidiAccessUser = 2;
+
+    private static object Create(Guid classId) => Activator.CreateInstance(Type.GetTypeFromCLSID(classId));
+
+    // Only the methods used, in the order the interfaces declare them.
+    [ComImport, Guid("D580DC0E-DE39-4649-BAA8-BF0B85A03A97"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IBidiSpl
+    {
+        [PreserveSig] int BindDevice([MarshalAs(UnmanagedType.LPWStr)] string device, uint access);
+        [PreserveSig] int UnbindDevice();
+        [PreserveSig] int SendRecv([MarshalAs(UnmanagedType.LPWStr)] string action, IBidiRequest request);
+    }
+
+    [ComImport, Guid("8F348BD7-4B47-4755-8A9D-0F422DF3DC89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IBidiRequest
+    {
+        [PreserveSig] int SetSchema([MarshalAs(UnmanagedType.LPWStr)] string schema);
+        [PreserveSig] int SetInputData(uint type, IntPtr data, uint size);
+        [PreserveSig] int GetResult(out int result);
+        [PreserveSig] int GetOutputData(uint index, out IntPtr schema, out uint type, out IntPtr data, out uint size);
+        [PreserveSig] int GetEnumCount(out uint count);
     }
 
     [StructLayout(LayoutKind.Sequential)]

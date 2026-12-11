@@ -51,6 +51,8 @@ public sealed class MainForm : Form
     private readonly Button _previewButton = new();
     private readonly Button _continueButton = new() { Enabled = false };
     private readonly Button _resetButton = new();
+    // Shown only while the printer says it is busy, for when it is slow to say it has stopped.
+    private readonly Button _sheetsOutButton = new() { Visible = false };
 
     private readonly Label _stepLabel = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f) };
     private readonly ProgressLine _progress = new() { Dock = DockStyle.Fill };
@@ -77,7 +79,8 @@ public sealed class MainForm : Form
     private PdfPageRenderer _renderer;
     private string _pdfPath = "";
     private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
-    private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
+    private CancellationTokenSource _queueWait;     // set only while following a pass in the queue or printer
+    private TaskCompletionSource _sheetsOut;        // set only while waiting for the printer to be idle
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
     private TableLayoutPanel _body;                  // everything below the header
@@ -182,6 +185,7 @@ public sealed class MainForm : Form
         _startButton.Text = Strings.StartJob;
         _continueButton.Text = Strings.Continue;
         _resetButton.Text = Strings.Reset;
+        _sheetsOutButton.Text = Strings.SheetsAreOut;
         _pageCountLabel.Text = _renderer == null ? Strings.OpenPdfFirst : Strings.PagesDetected(_renderer.PageCount);
         SetStep(_renderer == null ? Strings.Idle : Strings.ReadyToStart);
         UpdateDropZone();
@@ -212,7 +216,8 @@ public sealed class MainForm : Form
         Theme.Primary(_startButton);
         Theme.Primary(_continueButton);
         Theme.Secondary(_resetButton);
-        foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton })
+        Theme.Secondary(_sheetsOutButton);
+        foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton, _sheetsOutButton })
         {
             button.AutoSize = true;
             button.MinimumSize = new Size(Px(108), Px(36));
@@ -266,6 +271,9 @@ public sealed class MainForm : Form
         _progress.Height = Px(6);
         _progress.Margin = new Padding(Px(3), 0, Px(3), Px(8));
         AddWide(root, _progress);
+        // Under the status, well away from Continue, so a double click cannot start pass 2.
+        _sheetsOutButton.Margin = new Padding(Px(3), 0, Px(3), Px(8));
+        AddWide(root, _sheetsOutButton);
 
         root.Layout += (_, _) =>
         {
@@ -406,6 +414,7 @@ public sealed class MainForm : Form
         _startButton.Click += StartButton_Click;
         _previewButton.Click += (_, _) => ShowPreview();
         _continueButton.Click += (_, _) => _flipGate?.TrySetResult(true);
+        _sheetsOutButton.Click += (_, _) => _sheetsOut?.TrySetResult();
         _resetButton.Click += ResetButton_Click;
 
         FormClosing += (_, e) =>
@@ -683,7 +692,7 @@ public sealed class MainForm : Form
                     JobState.Clear();
                     throw new OperationCanceledException();
                 }
-                Log(Strings.FrontPassFinished);
+                await WaitForPrinterAsync(printer, document, Strings.FrontPass);
             }
 
             if (!state.BackPassDone)
@@ -703,7 +712,7 @@ public sealed class MainForm : Form
                     state.Save();
                     throw new OperationCanceledException();
                 }
-                Log(Strings.BackPassFinished);
+                await WaitForPrinterAsync(printer, document, Strings.BackPass);
             }
 
             JobState.Clear();
@@ -874,6 +883,84 @@ public sealed class MainForm : Form
         {
             _progress.Style = ProgressBarStyle.Marquee;
             SetStep(Strings.WaitingForPrinter(passName, job.Status));
+        }
+    }
+
+    /// <summary>
+    /// After a pass has left the Windows queue, waits while the printer itself says it is busy, and
+    /// logs a pass as finished only when the printer says so. A printer that reports nothing is not
+    /// waited for. "All sheets are out" ends the wait; Reset ends it with OperationCanceledException.
+    /// </summary>
+    private async Task WaitForPrinterAsync(string printer, string document, string passName)
+    {
+        if (document == null) return;
+
+        using var cancel = new CancellationTokenSource();
+        var sheetsOut = new TaskCompletionSource();
+        _queueWait = cancel;
+        _sheetsOut = sheetsOut;
+        _resetButton.Enabled = true;
+        try
+        {
+            bool reported = false;   // whether the printer has ever answered
+            int silent = 0, idle = 0;
+            string lastState = null;
+            while (true)
+            {
+                var read = Task.Run(() => PrintQueue.ReadPrinterState(printer));
+                await Task.WhenAny(read, sheetsOut.Task, Task.Delay(Timeout.Infinite, cancel.Token));
+                cancel.Token.ThrowIfCancellationRequested();
+                if (sheetsOut.Task.IsCompleted)
+                {
+                    Log(Strings.YouSaidSheetsOut(passName));
+                    return;
+                }
+
+                string state = await read;
+                if (state == null)
+                {
+                    // It can miss a few answers while busy receiving data.
+                    idle = 0;
+                    if (++silent >= (reported ? 30 : 3))
+                    {
+                        Log(Strings.PrinterDoesNotReport(passName));
+                        return;
+                    }
+                }
+                else
+                {
+                    reported = true;
+                    silent = 0;
+                    if (PrintQueue.IsIdle(state))
+                    {
+                        // Asked three times, in case it has not started on the pages yet.
+                        if (++idle >= 3)
+                        {
+                            Log(Strings.PassFinished(passName));
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        idle = 0;
+                        _progress.Style = ProgressBarStyle.Marquee;
+                        _sheetsOutButton.Visible = true;
+                        SetStep(Strings.StillPrinting(passName));
+                        if (state != lastState) Log(Strings.PrinterReports(passName, state));
+                        lastState = state;
+                    }
+                }
+                await Task.WhenAny(Task.Delay(2000, cancel.Token), sheetsOut.Task);
+                cancel.Token.ThrowIfCancellationRequested();
+            }
+        }
+        finally
+        {
+            _queueWait = null;
+            _sheetsOut = null;
+            _sheetsOutButton.Visible = false;
+            _resetButton.Enabled = false;
+            _progress.Style = ProgressBarStyle.Blocks;
         }
     }
 
