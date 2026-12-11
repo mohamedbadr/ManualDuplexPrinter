@@ -26,6 +26,12 @@ public static class Dialogs
         return answer == yes ? true : answer == no ? false : null;
     }
 
+    public static void Inform(IWin32Window owner, string title, string text)
+    {
+        var ok = new TaskDialogButton(Strings.Ok);
+        Show(owner, title, text, TaskDialogIcon.Information, ok, ok);
+    }
+
     public static void Warn(IWin32Window owner, string title, string text)
     {
         var ok = new TaskDialogButton(Strings.Ok);

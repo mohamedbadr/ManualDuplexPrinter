@@ -353,6 +353,22 @@ public static class Strings
     public static string EmailCopied => L("No mail program was found. The email address has been copied.",
         "لا يوجد برنامج بريد. تم نسخ عنوان البريد الإلكتروني.");
 
+    // ---- Updates ---------------------------------------------------------
+    public static string CheckForUpdatesMenu => L("Check for &updates", "البحث عن تحديثات");
+    public static string InstallUpdateMenu(string version) => L($"Install &update {version}...", $"تثبيت التحديث {version}...");
+    public static string UpdateTitle => L("Update", "التحديث");
+    public static string UpToDate => L("You have the latest version.", "لديك أحدث إصدار.");
+    public static string UpdateAvailable(string version) => L($"Version {version} is available.", $"الإصدار {version} متاح.");
+    public static string UpdateQuestion(string version) => L(
+        $"Version {version} is available. Download and install it now?\n\nThe app closes and the setup opens.",
+        $"الإصدار {version} متاح. هل تريد تنزيله وتثبيته الآن؟\n\nيُغلق التطبيق ويُفتح برنامج الإعداد.");
+    public static string Downloading(string version) => L($"Downloading version {version}...", $"جارٍ تنزيل الإصدار {version}...");
+    public static string CouldNotCheckUpdates(string error) => L($"Could not check for updates: {error}",
+        $"تعذر البحث عن تحديثات: {error}");
+    public static string CouldNotUpdate(string error) => L($"Could not update: {error}", $"تعذر التحديث: {error}");
+    public static string DownloadDamaged => L("The downloaded file is damaged. Try again.", "الملف الذي نُزّل تالف. حاول مرة أخرى.");
+    public static string SetupNotAllowed => L("The setup was not allowed to run.", "لم يُسمح بتشغيل برنامج الإعداد.");
+
     // ---- Preview window --------------------------------------------------
     public static string PreviewNote => L(
         "Assumes the sheet printed last in pass 1 is fed first in pass 2. " +

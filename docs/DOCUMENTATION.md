@@ -14,7 +14,9 @@ recorded here. Completing a resumed job has not been verified. Word conversion w
 window with 5-page `.docx` and `.doc` files, a protected one and a fake one; opening and printing a
 Word file in the app itself has not been tried. Deleting pages and adding page numbers were checked with
 generated PDFs (rotated and cropped pages, both numbering languages, saving and reloading through the real
-windows), not with documents from other programs, a Word file, or on paper.
+windows), not with documents from other programs, a Word file, or on paper. The update check and download
+were tested against a local stand-in for GitHub, and the release steps of `build.ps1` with stand-ins for the
+tools. No real release has been made, and updating an installed copy has not been tried.
 
 ---
 
@@ -89,6 +91,10 @@ which affects **page order only**.
 
 - "move these two features to the menu, create topic "PDF Tools" and make these options under this"
 
+- "if I shared old version with a user I want the application to check if update is released and download it".
+  The repository was then made public: "do the necessary update so that the build script add the release to
+  github and it would be available for download and update the application to check for the latest version"
+
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
 | Topic | Decision |
@@ -112,7 +118,8 @@ which affects **page order only**.
 ├── Printer.slnx                     # Solution file
 ├── CLAUDE.md                        # Short guidance for Claude Code
 ├── docs/
-│   └── DOCUMENTATION.md             # This file
+│   ├── DOCUMENTATION.md             # This file
+│   └── RELEASE.md                   # How to publish a new version
 ├── installer/
 │   ├── build.ps1                    # Publishes x64, x86 and ARM64, then compiles the setup
 │   └── ManualDuplexPrinter.iss      # Inno Setup 6 script
@@ -130,6 +137,7 @@ which affects **page order only**.
     ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
+    ├── UpdateChecker.cs             # Finds and downloads a newer GitHub release
     ├── Strings.cs                   # Every on-screen text, English and Arabic side by side
     ├── Dialogs.cs                   # Message dialogs with localized buttons and right-to-left layout
     ├── AboutForm.cs                 # About window: description, version, developer and email
@@ -329,6 +337,22 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 
 ---
 
+## 5.3 Updates (`UpdateChecker.cs`)
+
+- `FindAsync` reads `releases/latest` of `mohamedbadr/ManualDuplexPrinter` through the GitHub API, which skips
+  drafts and pre-releases. A release counts if its tag (`v1.2.3`) is newer than the assembly version and it has a
+  `ManualDuplexPrinter-Setup-*.exe` asset. The repository must stay **public**; the app holds no token.
+- `DownloadAsync` saves the setup in `%TEMP%\ManualDuplexPrinter-update\`, checks it against the SHA-256 that
+  GitHub reports, and gives up after 30 seconds without data.
+- `MainForm.CheckForUpdate` runs after the window is shown. At startup a failure is only logged, and the user is
+  asked only if the app is idle with no other window open; otherwise the menu item offers the update.
+- `MainForm.OfferUpdate` downloads with the controls disabled, starts the setup and closes the app. The menu item
+  is disabled during a job. Settings and a saved job survive the update.
+- The setup is not code-signed, so the download is only as trustworthy as the GitHub account.
+- Copies of version 1.0.3 and earlier have no update check and must be updated by hand once.
+
+---
+
 ## 6. UI (`MainForm.cs`)
 
 ### 6.1 Controls (fields, in layout order)
@@ -338,6 +362,7 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 | `_pdfMenu` > `_deletePagesItem` / `_numberPagesItem` | Menu items | "PDF Tools": open `DeletePagesForm` / `PageNumbersForm`; see 5.2. Disabled during a job |
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
+| `_settingsMenu` > `_updateItem` | Menu item | "Check for updates", or "Install update N" once found; see 5.3. Disabled during a job |
 | `_helpItem` | Menu item | Opens `HelpForm` (F1). Also opened once by `OnShown`, until `HelpShown` is saved |
 | `_aboutItem` | Menu item | Opens `AboutForm` |
 | `_tips` | ToolTip | Hints on the settings and buttons, set by `ApplyTips`. Windows shows none on a disabled control |
@@ -523,15 +548,23 @@ dotnet publish src/ManualDuplexPrinter -c Release -r win-x64 --self-contained tr
 Building requires the .NET 10 SDK or newer. The publish command produces a single self-contained
 exe and is optional.
 
-### Installer
+### Installer and release
+The step-by-step guide, with the tools the machine needs, is in [RELEASE.md](RELEASE.md).
+
 ```
-pwsh installer\build.ps1
+pwsh installer\build.ps1              # build and release on GitHub
+pwsh installer\build.ps1 -NoRelease   # build the setup only
 ```
 Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 `artifacts\installer\ManualDuplexPrinter-Setup-<version>.exe`, with the next version number (see below).
 
-- Each run raises the last number of `Version` in the csproj, after the setup is built; commit that
-  change. `-SameVersion` rebuilds without raising it. `dotnet build` and `dotnet run` never change it.
+- Releasing needs the GitHub CLI, signed in (`winget install GitHub.cli`, then `gh auth login`). Before
+  building, the script requires a clean working tree, a pushed commit and an unused version. It then creates the
+  release `v<version>` on that commit, with generated notes and the setup attached. Installed copies offer it
+  at their next start.
+- Each run raises the last number of `Version` in the csproj, after the build and release succeed; commit and
+  push that change. The tagged commit therefore still shows the previous number. `-SameVersion` builds without
+  raising it. `dotnet build` and `dotnet run` never change it.
 - One setup holds self-contained x64, x86 and ARM64 builds and installs the matching one, so the
   target needs no .NET runtime.
 - Supported: Windows 10 1607 (build 14393) and later, and Windows 11. This is set twice, as
@@ -571,6 +604,9 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 19. Add page numbers to a real Arabic and a real English document (also a scanned or landscape one): the
     saved file matches the preview in both numbering languages. Do this from a Word file once.
 20. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+21. Install a release, then publish a newer one. At the next start the app offers it: No leaves the app as it is,
+    with "Install update" in Settings; Yes downloads, closes and runs the setup, and the new version number
+    shows. Without internet the app starts normally and Settings > Check for updates reports the failure.
 
 ---
 
@@ -602,6 +638,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |
 | App version | Raised by `installer/build.ps1`; edit `Version` in the csproj to change the major or minor number |
 | Installer | `installer/ManualDuplexPrinter.iss` |
+| Update source and release naming | `UpdateChecker` constants and `installer/build.ps1`; keep them matching |
 | Printer status wording | `Strings.cs`; which flags are read is in `PrintQueue` |
 | Default paper | `MainForm.LoadPaperSizes` (currently A4) |
 | State file location | `JobState` static fields |

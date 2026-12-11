@@ -12,6 +12,15 @@ By default it installs for you only, without administrator rights. The setup is 
 Windows may warn about it: choose **More info > Run anyway**. Uninstall it from **Settings > Apps**; your
 remembered choices and saved job are kept.
 
+You can download the latest setup from the
+[releases page](https://github.com/mohamedbadr/ManualDuplexPrinter/releases/latest).
+
+## Updates
+When it starts, the app checks the releases page for a newer version. If there is one, it asks whether to
+download and install it; the app then closes and the setup opens. Nothing is installed without your answer.
+**Settings > Check for updates** checks whenever you like, and becomes **Install update** once one is found.
+Without internet access the app works as usual.
+
 ## Requirements to build
 - .NET 10 SDK or newer (Visual Studio 2026 or `dotnet` CLI)
 - Inno Setup 6, for the installer only
@@ -26,10 +35,14 @@ remembered choices and saved job are kept.
    ```
    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
    ```
-3. Build the installer, from the repository root. The setup is written to `artifacts\installer\`, and each build raises the version number:
+3. Release a new version, from the repository root, with everything committed and pushed:
    ```
    pwsh installer\build.ps1
    ```
+   It raises the version number, builds the setup in `artifacts\installer\` and publishes it as a GitHub release,
+   which installed copies then offer as an update. Commit and push the new version number afterwards.
+   This needs the GitHub CLI (`winget install GitHub.cli`, then `gh auth login`). To build the setup without
+   releasing it, add `-NoRelease`.
 
 ## Interface language
 Choose **Settings > Interface language**, then **English** or **العربية**. It changes the app's labels and
@@ -88,6 +101,7 @@ They work on Word files too; the result is a PDF.
 | `PdfEditor.cs` | Deletes pages and adds page numbers (PDFsharp) |
 | `DeletePagesForm.cs` / `PageNumbersForm.cs` | Windows for those two tools |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
+| `UpdateChecker.cs` | Finds and downloads a newer release from GitHub |
 | `Strings.cs` | All on-screen text in English and Arabic |
 | `Dialogs.cs` | Message dialogs in the interface language |
 | `AboutForm.cs` | About window |

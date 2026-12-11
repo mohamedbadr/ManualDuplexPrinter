@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Windows.Forms;
@@ -33,6 +35,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _aboutItem = new();
     private readonly ToolTip _tips = new() { AutoPopDelay = 15000 };
     private readonly ToolStripMenuItem _showLogItem = new();
+    private readonly ToolStripMenuItem _updateItem = new();
     // Each language is listed under its own name, so it can be found from the other one.
     private readonly ToolStripMenuItem _englishInterfaceItem = new("English");
     private readonly ToolStripMenuItem _arabicInterfaceItem = new("العربية");
@@ -92,6 +95,7 @@ public sealed class MainForm : Form
     private TableLayoutPanel _body;                  // everything below the header
     private int _contentHeight;                      // what the body needs without the log
     private int _logHeight;                          // height the log gets when it is shown
+    private Update _update;                          // a newer release, once one has been found
 
     public MainForm()
     {
@@ -153,11 +157,13 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (_helpShown) return;
-
-        ShowHelp();
-        _helpShown = true;
-        RememberChoices();
+        if (!_helpShown)
+        {
+            ShowHelp();
+            _helpShown = true;
+            RememberChoices();
+        }
+        CheckForUpdate(asked: false);
     }
 
     /// <summary>
@@ -199,6 +205,7 @@ public sealed class MainForm : Form
         _helpItem.Text = Strings.HelpMenu;
         _aboutItem.Text = Strings.AboutMenu;
         _showLogItem.Text = Strings.ShowLogMenu;
+        _updateItem.Text = UpdateMenuText();
         _englishInterfaceItem.Checked = !arabic;
         _arabicInterfaceItem.Checked = arabic;
         foreach (var (label, text) in _rowLabels) label.Text = text();
@@ -349,6 +356,7 @@ public sealed class MainForm : Form
         _interfaceMenu.DropDownItems.AddRange(new ToolStripItem[] { _englishInterfaceItem, _arabicInterfaceItem });
         _settingsMenu.DropDownItems.Add(_interfaceMenu);
         _settingsMenu.DropDownItems.Add(_showLogItem);
+        _settingsMenu.DropDownItems.Add(_updateItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
         _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem });
         menu.Items.Add(_pdfMenu);
@@ -434,6 +442,11 @@ public sealed class MainForm : Form
         _helpItem.Click += (_, _) => ShowHelp();
         _aboutItem.Click += (_, _) => ShowAbout();
         _showLogItem.Click += (_, _) => { ShowLog(!_showLogItem.Checked); RememberChoices(); };
+        _updateItem.Click += (_, _) =>
+        {
+            if (_update == null) CheckForUpdate(asked: true);
+            else OfferUpdate();
+        };
         _browseButton.Click += BrowseButton_Click;
         _deletePagesItem.Click += (_, _) => DeletePages();
         _numberPagesItem.Click += (_, _) => AddPageNumbers();
@@ -503,6 +516,85 @@ public sealed class MainForm : Form
         using var about = new AboutForm();
         about.Icon = Icon;
         about.ShowDialog(this);
+    }
+
+    // ---- Updates --------------------------------------------------------
+    private string UpdateMenuText() =>
+        _update == null ? Strings.CheckForUpdatesMenu : Strings.InstallUpdateMenu(_update.Version.ToString(3));
+
+    /// <summary>
+    /// Looks for a newer release. At startup (not <paramref name="asked"/>) a failure only goes to the
+    /// log, and nothing is asked while the app is busy; the menu item then offers the update.
+    /// </summary>
+    private async void CheckForUpdate(bool asked)
+    {
+        _updateItem.Enabled = false;
+        Update found = null;
+        string error = null;
+        try
+        {
+            found = await UpdateChecker.FindAsync(typeof(MainForm).Assembly.GetName().Version);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (IsDisposed) return;
+
+        bool idle = _startButton.Enabled;
+        _updateItem.Enabled = idle;
+        _update = found;
+        _updateItem.Text = UpdateMenuText();
+
+        if (error != null)
+        {
+            Log(Strings.CouldNotCheckUpdates(error));
+            if (asked) Dialogs.Warn(this, Strings.UpdateTitle, Strings.CouldNotCheckUpdates(error));
+        }
+        else if (found == null)
+        {
+            if (asked) Dialogs.Inform(this, Strings.UpdateTitle, Strings.UpToDate);
+        }
+        else
+        {
+            Log(Strings.UpdateAvailable(found.Version.ToString(3)));
+            // CanFocus is false while another window of the app is open over this one.
+            if (idle && CanFocus) OfferUpdate();
+        }
+    }
+
+    /// <summary>Asks, then downloads the setup, starts it and closes the app so it can be replaced.</summary>
+    private async void OfferUpdate()
+    {
+        string version = _update.Version.ToString(3);
+        if (!Dialogs.Ask(this, Strings.UpdateTitle, Strings.UpdateQuestion(version), defaultYes: true)) return;
+
+        SetRunning(true);
+        try
+        {
+            SetStep(Strings.Downloading(version));
+            _progress.Maximum = 100;
+            string setup = await UpdateChecker.DownloadAsync(_update, new Progress<int>(percent =>
+            {
+                // A late report must not move the bar once the download is over.
+                if (!_startButton.Enabled) _progress.Value = percent;
+            }));
+            if (IsDisposed) return;   // closed while downloading
+
+            Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true });
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (IsDisposed) return;
+            // 1223: the Windows permission prompt for the setup was refused.
+            string reason = Strings.CouldNotUpdate(
+                ex is Win32Exception { NativeErrorCode: 1223 } ? Strings.SetupNotAllowed : ex.Message);
+            SetRunning(false);
+            Log(reason);
+            SetStep(reason);
+            Dialogs.Warn(this, Strings.UpdateTitle, reason);
+        }
     }
 
     // ---- Printers and paper ---------------------------------------------
@@ -1164,6 +1256,7 @@ public sealed class MainForm : Form
     private void SetRunning(bool running)
     {
         _interfaceMenu.Enabled = !running;
+        _updateItem.Enabled = !running;
         _startButton.Enabled = !running;
         _previewButton.Enabled = !running;
         _pdfMenu.Enabled = !running;

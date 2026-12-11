@@ -14,7 +14,8 @@ Run from the repository root.
 dotnet build Printer.slnx
 dotnet run --project src/ManualDuplexPrinter
 dotnet publish src/ManualDuplexPrinter -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-pwsh installer/build.ps1   # setup exe in artifacts/installer/; needs Inno Setup 6
+pwsh installer/build.ps1 -NoRelease   # setup exe in artifacts/installer/; needs Inno Setup 6
+pwsh installer/build.ps1              # also publishes a public GitHub release that users are offered
 ```
 
 There are no test projects or lint configuration. Verification is the manual checklist in documentation section 9. Running a job sends real pages to the selected printer (Preview does not); the default printer is a physical one, so select Microsoft Print to PDF when trying a job.
@@ -26,6 +27,7 @@ There are no test projects or lint configuration. Verification is the manual che
 - `WordConverter.cs`: turns a Word file into PDF bytes with the installed Microsoft Word (late-bound COM, no package) when it is opened; everything after that is the PDF path.
 - `PdfEditor.cs`: deletes pages and adds page numbers with PDFsharp, saving a new PDF that is then opened (`MainForm.EditAsync`; windows in `DeletePagesForm.cs` and `PageNumbersForm.cs`). Keep PDFsharp at 6.2.4: 6.5.0 needs a licence key.
 - `PrintQueue.cs`: reads a job's status from the selected printer's Windows queue (`winspool.drv`); `MainForm.FollowQueueAsync` waits on it after each pass. A job leaves the queue before the paper stops, so `MainForm.WatchPrinterAsync` then reads `PrintQueue.ReadPrinterState` (the printer's own busy/idle, where it reports one) in the background. Never block on it: some printers stay "busy" long after finishing. It must stay printer-independent.
+- `UpdateChecker.cs`: finds and downloads a newer setup from the GitHub releases that `installer/build.ps1` makes (tag `v1.2.3`, asset `ManualDuplexPrinter-Setup-1.2.3.exe`); `MainForm.CheckForUpdate` offers it.
 - `Strings.cs`: all on-screen text, English and Arabic. `Dialogs.cs`: use it instead of `MessageBox`. `MainForm.ApplyInterfaceLanguage` sets texts and right-to-left layout.
 - `Theme.cs`: the shared colours and button styles; use it, do not hard-code colours.
 - `PdfPageRenderer.cs`: the only code that touches the PDF engine (`Windows.Data.Pdf`). It is why the target framework is `net10.0-windows10.0.19041.0`.
@@ -36,7 +38,7 @@ Resume is per pass: state is saved when a pass has been handed to the queue, and
 
 ## Rules for changes
 
-- Keep non-UI logic in `DuplexPlan`, `PdfPageRenderer`, `WordConverter`, `PdfEditor` or `PrintQueue`.
+- Keep non-UI logic in `DuplexPlan`, `PdfPageRenderer`, `WordConverter`, `PdfEditor`, `PrintQueue` or `UpdateChecker`.
 - The flip prompt must stay blocking so pass 2 cannot start by accident.
 - The interface language (English or Arabic) and the document language are independent; the document language affects page order only. Add every new text to `Strings` in both languages.
 - When behavior changes, update both `src/ManualDuplexPrinter/README.md` (user-facing) and `docs/DOCUMENTATION.md`.
