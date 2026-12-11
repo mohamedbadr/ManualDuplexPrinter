@@ -20,7 +20,7 @@ windows), not with documents from other programs, a Word file, or on paper.
 
 ## 1. Purpose and user context
 
-The user (Mohamed) has an **HP Color LaserJet 150nw**, which has no automatic duplex
+The user (Mohamed) has a printer with no automatic duplex
 printing. The manual double-sided workflow is:
 
 1. Print the odd pages.
@@ -458,7 +458,7 @@ when the flip prompt appears and when the job ends. Continue, Reset and a new jo
 | No status field (3 tries), or silent for 30 tries after answering | Logged; stop reading |
 | Still not idle after about 15 minutes | Stop reading |
 
-Observed on the HP Color Laser 150 over USB: `BUSY` for minutes after the last sheet, once for more
+Observed on one USB printer: `BUSY` for minutes after the last sheet, once for more
 than half an hour with an empty queue; the cause is not known. Microsoft Print to PDF and OneNote
 report nothing. Network printers are untested.
 
@@ -613,7 +613,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 
 ## 12. Open questions for the user (not yet answered)
 
-- Does the Arabic reversed mode produce correct back sides on the HP 150nw? (Print 5 pages.)
-- Does the HP 150nw need the paper loaded with the printed side up or down for the back pass? (Print 5 pages.)
+- Does the Arabic reversed mode produce correct back sides on the user's printer? (Print 5 pages.)
+- Does the user's printer need the paper loaded with the printed side up or down for the back pass? (Print 5 pages.)
 - Does the printer feed the last printed sheet first on pass 2, as the plan assumes? (Print 5 pages.)
 - Should the app support short-edge flip?

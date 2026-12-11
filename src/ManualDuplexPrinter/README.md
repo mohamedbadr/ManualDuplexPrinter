@@ -109,8 +109,8 @@ They work on Word files too; the result is a PDF.
   side comes out upside down. The flip is assumed to be on the long edge.
 - **Printer status** comes from the Windows print queue of the printer you selected. How much it
   shows depends on that printer's driver: some report no page count or paper problems. A job
-  leaving the queue only means Windows has sent it. Some printers also report their own status (the
-  HP Color Laser 150 over USB does); with others, check that all sheets are out before flipping.
+  leaving the queue only means Windows has sent it. Some printers also report their own
+  status; with others, check that all sheets are out before flipping.
   If a stuck job disappears from the queue, the app asks whether it printed.
 - **Editing.** Password-protected or unusual PDFs may open and print but refuse to be edited. A PDF with pages
   deleted may lose its bookmarks. Page numbers are drawn as shapes, so they cannot be searched or selected.

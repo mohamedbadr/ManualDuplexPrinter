@@ -1078,7 +1078,7 @@ public sealed class MainForm : Form
 
     // ---- The printer's own status ----------------------------------------
     // Only ever extra information: some printers go on saying they are busy long after the last
-    // sheet (the HP Color Laser 150 over USB does), so nothing waits for it.
+    // sheet, so nothing waits for it.
     private void WatchPrinter(string printer, string passName, Action whenIdle)
     {
         StopWatching();

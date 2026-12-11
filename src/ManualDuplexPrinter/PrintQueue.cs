@@ -137,7 +137,7 @@ public static class PrintQueue
         }
     }
 
-    /// <summary>Takes "IDLE" from an ID such as "MFG:HP;...;STATUS:IDLE;". Null if there is none.</summary>
+    /// <summary>Takes "IDLE" from an ID such as "MFG:Acme;...;STATUS:IDLE;". Null if there is none.</summary>
     public static string StateFromDeviceId(string deviceId) => deviceId?
         .Split(';')
         .Select(field => field.Trim())
