@@ -19,7 +19,8 @@ odd pages first, asks you to flip the stack, then prints the even pages.
    ```
 
 ## How a job runs
-1. **Browse** and choose a PDF. The page count is detected automatically.
+1. **Browse** for a PDF, or drag one onto the dashed drop area (anywhere on the window works). The page count is detected automatically.
+   Only PDF files are accepted, one at a time.
 2. Choose **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
    The app remembers your language and printer for next time.
 3. Check the printer, paper, copies, and **Pages to print** (lower it to correct the count).
@@ -28,7 +29,7 @@ odd pages first, asks you to flip the stack, then prints the even pages.
    - Pass 1 prints the odd pages.
    - Flip and reload the stack, then click **Continue (stack flipped)**.
    - Pass 2 prints the even pages (in reverse for English).
-6. **Reset** returns the app to how it was at startup. At the flip step it also abandons the
+6. **Reset** asks for confirmation, then returns the app to how it was at startup. At the flip step it also abandons the
    current job; you can resume it by starting the same file again.
 7. To cancel while pages are printing, use **Cancel** on the Windows "Printing" box, the print
    queue, or the printer.

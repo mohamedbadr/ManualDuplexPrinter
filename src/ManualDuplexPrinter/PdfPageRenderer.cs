@@ -22,6 +22,31 @@ public sealed class PdfPageRenderer : IDisposable
         _doc = doc;
     }
 
+    /// <summary>Why the file cannot be used, or null if it looks like a PDF.</summary>
+    public static string CheckIsPdf(string path)
+    {
+        string name = Path.GetFileName(path);
+        if (Directory.Exists(path))
+            return $"'{name}' is a folder. Choose a PDF file.";
+        if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            return $"'{name}' is not a PDF file. Only PDF files can be printed.";
+
+        try
+        {
+            // A PDF carries its "%PDF-" signature within the first 1024 bytes.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var head = new byte[1024];
+            int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            if (head.AsSpan(0, read).IndexOf("%PDF-"u8) < 0)
+                return $"'{name}' has a .pdf name, but its content is not a PDF document.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not read '{name}': {ex.Message}";
+        }
+        return null;
+    }
+
     /// <summary>Opens a PDF. Runs on a worker thread so the UI never blocks on WinRT.</summary>
     public static Task<PdfPageRenderer> OpenAsync(string path)
     {

@@ -16,6 +16,7 @@ public sealed class MainForm : Form
     // ---- Controls -------------------------------------------------------
     private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill };
     private readonly Button _browseButton = new() { Text = "Browse...", AutoSize = true };
+    private readonly Label _dropZone = new() { Dock = DockStyle.Fill, Height = 56, TextAlign = ContentAlignment.MiddleCenter };
 
     private readonly RadioButton _englishRadio = new() { Text = "English", AutoSize = true };
     private readonly RadioButton _arabicRadio = new() { Text = "Arabic (right-to-left)", AutoSize = true };
@@ -62,6 +63,7 @@ public sealed class MainForm : Form
         MinimumSize = new Size(760, 640);
         Size = new Size(860, 760);
         StartPosition = FormStartPosition.CenterScreen;
+        AllowDrop = true;   // child controls pass drops up to the window
 
         BuildLayout();
         WireEvents();
@@ -88,10 +90,11 @@ public sealed class MainForm : Form
         _pagesUpDown.Value = 1;
         _pagesUpDown.Maximum = 1;
         _pageCountLabel.Text = "(open a PDF first)";
+        UpdateDropZone();
         _progress.Value = 0;
         SetStep("Idle");
         _log.Clear();
-        Log("Ready. Choose a PDF to begin. The printer's own duplex option is not used; pages are split by this app.");
+        Log("Ready. Browse for a PDF, or drag one onto this window. The printer's own duplex option is not used; pages are split by this app.");
 
         _starting = false;
         UpdateSummary();
@@ -121,6 +124,7 @@ public sealed class MainForm : Form
         var actionsPanel = Flow(_previewButton, _startButton, _continueButton, _resetButton);
 
         AddRow(root, "PDF file:", filePanel);
+        AddRow(root, "", _dropZone);
         AddRow(root, "Language:", languagePanel);
         AddRow(root, "Page order:", _reverseCheck);
         AddRow(root, "Printer:", _printerCombo);
@@ -159,6 +163,15 @@ public sealed class MainForm : Form
     private void WireEvents()
     {
         _browseButton.Click += BrowseButton_Click;
+        DragEnter += (_, e) =>
+        {
+            e.Effect = CanDrop(e) ? DragDropEffects.Copy : DragDropEffects.None;
+            UpdateDropZone(dragging: e.Effect == DragDropEffects.Copy);
+        };
+        DragLeave += (_, _) => UpdateDropZone();
+        DragDrop += OnFileDropped;
+        _dropZone.Paint += DrawDropZoneBorder;
+        _dropZone.SizeChanged += (_, _) => _dropZone.Invalidate();
         _englishRadio.CheckedChanged += (_, _) => { if (_englishRadio.Checked) _reverseCheck.Checked = false; UpdateSummary(); };
         _arabicRadio.CheckedChanged += (_, _) => { if (_arabicRadio.Checked) _reverseCheck.Checked = true; UpdateSummary(); RememberChoices(); };
         _reverseCheck.CheckedChanged += (_, _) => UpdateSummary();
@@ -222,13 +235,14 @@ public sealed class MainForm : Form
     // ---- Reset ----------------------------------------------------------
     private async void ResetButton_Click(object sender, EventArgs e)
     {
-        if (_flipGate != null)
-        {
-            var answer = MessageBox.Show(this, "The back sides are not printed yet. Reset anyway? You can resume later.", "Reset",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer != DialogResult.Yes) return;
-            _flipGate?.TrySetCanceled();
-        }
+        string question = _flipGate != null
+            ? "The back sides are not printed yet. Reset anyway? You can resume later."
+            : "Reset the app? The chosen file and the settings on screen are cleared. Your language and printer are kept.";
+        var answer = MessageBox.Show(this, question, "Reset",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes) return;
+
+        _flipGate?.TrySetCanceled();
         await _job;
         ResetToStartup();
     }
@@ -239,17 +253,73 @@ public sealed class MainForm : Form
         using var dialog = new OpenFileDialog { Filter = "PDF files (*.pdf)|*.pdf", Title = "Choose a PDF to print" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
+        await OpenPdfAsync(dialog.FileName);
+    }
+
+    /// <summary>A file can be dropped whenever Browse can be used.</summary>
+    private bool CanDrop(DragEventArgs e) =>
+        _browseButton.Enabled && e.Data.GetDataPresent(DataFormats.FileDrop);
+
+    private void UpdateDropZone(bool dragging = false)
+    {
+        _dropZone.Text = dragging ? "Release to open the PDF"
+            : _renderer == null ? "Drag and drop a PDF here, or click Browse"
+            : "Drop another PDF here to replace this one";
+        _dropZone.BackColor = dragging ? Color.FromArgb(214, 232, 255) : SystemColors.ControlLightLight;
+        _dropZone.Invalidate();
+    }
+
+    private void DrawDropZoneBorder(object sender, PaintEventArgs e)
+    {
+        using var pen = new Pen(_dropZone.Enabled ? SystemColors.Highlight : SystemColors.ControlDark, 2)
+        {
+            DashStyle = System.Drawing.Drawing2D.DashStyle.Dash,
+        };
+        e.Graphics.DrawRectangle(pen, 1, 1, _dropZone.Width - 3, _dropZone.Height - 3);
+    }
+
+    private void OnFileDropped(object sender, DragEventArgs e)
+    {
+        UpdateDropZone();
+        if (!CanDrop(e) || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+
+        // Finish the drop first, so a message box does not hold up the window the file came from.
+        BeginInvoke(async () =>
+        {
+            Activate();
+            if (files.Length == 1) await OpenPdfAsync(files[0]);
+            else RejectFile("Drop one PDF file at a time.");
+        });
+    }
+
+    private void RejectFile(string reason)
+    {
+        Log(reason);
+        MessageBox.Show(this, reason, "Cannot open file", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    /// <summary>Checks and opens a file. The current file stays loaded if this one is refused.</summary>
+    private async Task OpenPdfAsync(string path)
+    {
+        string problem = PdfPageRenderer.CheckIsPdf(path);
+        if (problem != null)
+        {
+            RejectFile(problem);
+            return;
+        }
+
         try
         {
             SetStep("Reading PDF...");
-            var renderer = await PdfPageRenderer.OpenAsync(dialog.FileName);
+            var renderer = await PdfPageRenderer.OpenAsync(path);
             _renderer?.Dispose();
             _renderer = renderer;
-            _pdfPath = dialog.FileName;
+            _pdfPath = path;
 
             _fileBox.Text = _pdfPath;
             _pagesUpDown.Maximum = Math.Max(1, _renderer.PageCount);
             _pagesUpDown.Value = _renderer.PageCount;
+            UpdateDropZone();
             _pageCountLabel.Text = $"detected {_renderer.PageCount} page(s). Lower this if you want fewer.";
 
             Log($"Detected {_renderer.PageCount} page(s) in {Path.GetFileName(_pdfPath)}. Confirm the page count before starting.");
@@ -474,6 +544,7 @@ public sealed class MainForm : Form
         _startButton.Enabled = !running;
         _previewButton.Enabled = !running;
         _browseButton.Enabled = !running;
+        _dropZone.Enabled = !running;
         _printerCombo.Enabled = !running;
         _paperCombo.Enabled = !running;
         _copiesUpDown.Enabled = !running;

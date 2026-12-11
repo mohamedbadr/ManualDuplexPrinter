@@ -26,7 +26,7 @@ hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings
 
 **The app automates that workflow** with a WinForms GUI:
 
-- Choose a PDF and a language (English or Arabic).
+- Choose a PDF (Browse or drag and drop) and a language (English or Arabic).
 - Detect the page count automatically. Let the user correct it.
 - Print pass 1 (odd pages).
 - Pause and ask the user to flip the stack. Wait for a Continue click.
@@ -53,6 +53,9 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 - "remove the pause and stop buttons"
 - "add button to reset everything make the application as if it started now"
 - "rememebr the last choices for (Language, Printer) and load them when the application start"
+- "in addition to broose I want to select the file by drag and drop, validate the file type"
+- "show a confirm dialog when reset button is clicked , don't reset directly"
+- "in the UI make anything to inform the user that he can drop the file"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -211,6 +214,8 @@ match, and the order flag matches.
 
 ## 5. PDF handling (`PdfPageRenderer.cs`)
 
+- `CheckIsPdf(path)`: returns why a file is refused, or null. Requires a `.pdf` extension and a
+  `%PDF-` signature in the first 1024 bytes.
 - `OpenAsync(path)`: `StorageFile.GetFileFromPathAsync` then `PdfDocument.LoadFromFileAsync`.
 - `PageCount`: `PdfDocument.PageCount`.
 - `RenderPage(pageNumber, dpi)`: **1-based** page number. Converts to 0-based for
@@ -243,6 +248,7 @@ match, and the order flag matches.
 |---|---|---|
 | `_fileBox` | TextBox (read-only) | Shows the chosen PDF path |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
+| `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
 | `_englishRadio` / `_arabicRadio` | RadioButton | Language choice (Arabic by default). Arabic sets `_reverseCheck` |
 | `_reverseCheck` | CheckBox | "Reverse page order". Drives `DuplexPlan.Build` |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
@@ -254,7 +260,7 @@ match, and the order flag matches.
 | `_previewButton` | Button | Opens `PreviewForm` for the current settings |
 | `_startButton` | Button | Full job (confirm, resume check, run) |
 | `_continueButton` | Button | Completes `_flipGate` |
-| `_resetButton` | Button | `ResetToStartup()`; also abandons a job waiting at the flip |
+| `_resetButton` | Button | Confirms (default No), then `ResetToStartup()`; also abandons a job waiting at the flip |
 | `_stepLabel` | Label (bold) | Current step, shown as the status line |
 | `_progress` | ProgressBar | Pages printed in the current pass |
 | `_log` | TextBox (multiline, read-only) | Timestamped log |
@@ -266,6 +272,8 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 
 - Language changes update `_reverseCheck`, then call `UpdateSummary()`.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
+- The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
+  `OpenPdfAsync`, which calls `CheckIsPdf`. A refused file leaves the current one loaded.
 - `FormClosing` asks for confirmation if the app is waiting at the flip prompt.
 - Language and printer changes call `RememberChoices()`, which writes `AppSettings` to
   `%LOCALAPPDATA%\ManualDuplexPrinter\settings.json`. Nothing is written while `_starting`.
@@ -365,10 +373,11 @@ single self-contained exe and is optional.
 6. Click Preview. Sheets show 1 / 2, 3 / 4 and 5 / blank. Previous and Next work. Nothing prints.
 7. Run a full job. Pass 1 prints. Flip prompt appears. Continue enables. Pass 2 prints. Log says "Job complete" and the state file is deleted.
 8. Start a job and click Cancel on the Windows "Printing" box during pass 1. Status says "Cancelled" and no state file is written.
-9. At the flip prompt, click Reset and confirm. The window returns to its startup state. Start the same file: resume is offered and goes straight to the flip prompt.
+9. Click Reset and answer No: nothing changes. At the flip prompt, click Reset and confirm. The window returns to its startup state. Start the same file: resume is offered and goes straight to the flip prompt.
 10. Choose English and another printer, close and reopen the app. Both are selected again.
 11. Close the window at the flip prompt. The confirmation appears. No stops the close.
-12. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+12. Drag a PDF onto the window: it opens. Drag a text file, a renamed non-PDF and two files: each is refused with a message. Dragging during a job shows the "not allowed" cursor.
+13. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 
