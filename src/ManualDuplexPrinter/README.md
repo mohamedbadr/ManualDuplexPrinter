@@ -46,6 +46,17 @@ The **About** item in the menu shows the version and how to contact the develope
 **How to use** in the menu (or **F1**) shows the five steps of a job with pictures. It also opens by itself
 the first time you run the app. Hold the mouse over a setting or button to see what it does.
 
+## Editing before printing
+With a file open, the **PDF Tools** menu offers two tools. Each saves a **new PDF** and opens it straight away,
+ready to print. The file you opened is never changed. You can use one tool after the other.
+
+- **Delete pages**: click the pages to remove (they are crossed out), or type them, such as `2, 5-7`.
+- **Add page numbers**: choose the position (top or bottom; left, centre or right), the margin, numbers in
+  English or Arabic, the text (`1`, `1 / 10`, `Page 1`, `Page 1 of 10`), the first number, the range of pages,
+  the size and bold. **Opposite side on even pages** is for book-like printing. The preview shows each page.
+
+They work on Word files too; the result is a PDF.
+
 ## How a job runs
 1. **Browse** for a PDF or Word file (`.docx`, `.doc`, `.docm`), or drag one onto the dashed drop area (anywhere on the window works).
    One file at a time. The page count is detected automatically. A Word file takes a few seconds, while Word prepares it.
@@ -74,6 +85,8 @@ the first time you run the app. Hold the mouse over a setting or button to see w
 | `WordConverter.cs` | Turns a Word file into a PDF using Microsoft Word |
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
+| `PdfEditor.cs` | Deletes pages and adds page numbers (PDFsharp) |
+| `DeletePagesForm.cs` / `PageNumbersForm.cs` | Windows for those two tools |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
 | `Strings.cs` | All on-screen text in English and Arabic |
 | `Dialogs.cs` | Message dialogs in the interface language |
@@ -99,6 +112,8 @@ the first time you run the app. Hold the mouse over a setting or button to see w
   leaving the queue only means Windows has sent it. Some printers also report their own status (the
   HP Color Laser 150 over USB does); with others, check that all sheets are out before flipping.
   If a stuck job disappears from the queue, the app asks whether it printed.
+- **Editing.** Password-protected or unusual PDFs may open and print but refuse to be edited. A PDF with pages
+  deleted may lose its bookmarks. Page numbers are drawn as shapes, so they cannot be searched or selected.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
 - Page count can only be lowered below the detected total, not raised.
 - Saved progress (`job-state.json`) and your remembered choices (`settings.json`) are stored in

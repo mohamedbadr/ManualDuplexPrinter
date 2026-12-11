@@ -12,7 +12,9 @@ with Microsoft Print to PDF and with jobs held in its queue. One 46-page Arabic 
 the physical printer, before queue following was added; the result on paper has not been
 recorded here. Completing a resumed job has not been verified. Word conversion was checked outside the
 window with 5-page `.docx` and `.doc` files, a protected one and a fake one; opening and printing a
-Word file in the app itself has not been tried.
+Word file in the app itself has not been tried. Deleting pages and adding page numbers were checked with
+generated PDFs (rotated and cropped pages, both numbering languages, saving and reloading through the real
+windows), not with documents from other programs, a Word file, or on paper.
 
 ---
 
@@ -82,6 +84,11 @@ which affects **page order only**.
 - "I want to allow the user to print word files too preserving the logic and the rules of the main goal
   which is to print on both sides". This replaces the earlier "PDF only" decision.
 
+- "there are two features in the website Ilovepdf I want to replicate to this application 1- delete pages
+  from pdf 2- add page numbers ... when done save the output file and load it for printing directly"
+
+- "move these two features to the menu, create topic "PDF Tools" and make these options under this"
+
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
 | Topic | Decision |
@@ -117,6 +124,9 @@ which affects **page order only**.
     ├── WordConverter.cs             # Word file to PDF bytes, using the installed Microsoft Word
     ├── app.ico                      # Exe and window icon (16 to 256 px)
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
+    ├── PdfEditor.cs                 # Delete pages, add page numbers, page-list text (PDFsharp)
+    ├── DeletePagesForm.cs           # Choosing pages to delete
+    ├── PageNumbersForm.cs           # Page number options with preview
     ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
@@ -302,12 +312,30 @@ then the same as for a PDF, and both passes use that one conversion even if the 
 
 ---
 
+## 5.2 Editing (`PdfEditor.cs`)
+
+`Windows.Data.Pdf` only reads, so writing uses the **PDFsharp** NuGet package, pinned to **6.2.4** (MIT).
+Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseException` without a licence key.
+
+- `MainForm.EditAsync`: editing window, then Save dialog (cancelling returns to the window), then the new file
+  is written and opened with `OpenFileAsync`. Saving over the opened file is refused. A PDF changed on disk
+  since it was opened is not edited. A Word file is edited from its converted PDF.
+- `DeletePages` copies the kept pages into a new document, so document-level items such as bookmarks can be lost.
+- `AddPageNumbers` appends to each page. `NumberOutline` builds the number as a GDI+ outline in Arial, placed
+  on the page as seen; the preview and the output both use it. Outlines give Arabic shaping and need no PDF
+  font. `Stamp` maps them through the crop box and rotation.
+- Even-page mirroring and the `of N` total follow the position in the file and the numbered range respectively.
+- The numbering language is chosen in the window; it does not follow the document language.
+
+---
+
 ## 6. UI (`MainForm.cs`)
 
 ### 6.1 Controls (fields, in layout order)
 
 | Field | Type | Purpose |
 |---|---|---|
+| `_pdfMenu` > `_deletePagesItem` / `_numberPagesItem` | Menu items | "PDF Tools": open `DeletePagesForm` / `PageNumbersForm`; see 5.2. Disabled during a job |
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
 | `_helpItem` | Menu item | Opens `HelpForm` (F1). Also opened once by `OnShown`, until `HelpShown` is saved |
@@ -537,7 +565,12 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 17. Open a `.docx` (Arabic, and English) and a `.doc`: the page count and Preview match Word, and no
     `WINWORD` process is left behind. A protected document and a renamed non-Word file are refused. With
     the same document already open in Word, it opens in the app and stays open in Word.
-18. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+18. Delete pages: click pages and type a list such as `2, 5-7`; both stay in step, and all pages cannot be
+    deleted. Cancel the Save dialog: the choices are still there. Save: the new file loads with the lower page
+    count and the original is unchanged. Choosing the original's name is refused.
+19. Add page numbers to a real Arabic and a real English document (also a scanned or landscape one): the
+    saved file matches the preview in both numbering languages. Do this from a Word file once.
+20. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 
@@ -563,6 +596,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 | Render quality | `MainForm.PrintDpi` |
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
+| Deleting pages, page numbers | `PdfEditor.cs`, `DeletePagesForm.cs`, `PageNumbersForm.cs` |
 | Any on-screen text | `Strings.cs` (both languages) |
 | Colours and button style | `Theme.cs` |
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |

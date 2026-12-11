@@ -72,6 +72,13 @@ public sealed class PdfPageRenderer : IDisposable
         });
     }
 
+    /// <summary>The size of a 1-based page as it is seen, in points (1/72 inch).</summary>
+    public SizeF PageSize(int pageNumber)
+    {
+        using PdfPage page = _doc.GetPage((uint)(pageNumber - 1));
+        return new SizeF((float)(page.Size.Width * 0.75), (float)(page.Size.Height * 0.75));
+    }
+
     /// <summary>
     /// Renders a 1-based page to a bitmap at the given DPI.
     /// Safe to call from the UI thread; the work happens on a worker thread.

@@ -24,6 +24,9 @@ public sealed class MainForm : Form
         BackColor = Theme.Surface,
         BorderStyle = BorderStyle.FixedSingle,
     };
+    private readonly ToolStripMenuItem _pdfMenu = new();
+    private readonly ToolStripMenuItem _deletePagesItem = new();
+    private readonly ToolStripMenuItem _numberPagesItem = new();
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
     private readonly ToolStripMenuItem _helpItem = new() { ShortcutKeys = Keys.F1 };
@@ -78,6 +81,7 @@ public sealed class MainForm : Form
     // ---- State ----------------------------------------------------------
     private PdfPageRenderer _renderer;
     private string _filePath = "";
+    private byte[] _wordPdf;                         // what a Word file was converted to; null for a PDF
     private DateTime _fileModified;                  // of the file as it was when opened
     private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
     private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
@@ -119,6 +123,7 @@ public sealed class MainForm : Form
         _renderer?.Dispose();
         _renderer = null;
         _filePath = "";
+        _wordPdf = null;
         _fileBox.Clear();
 
         _arabicRadio.Checked = settings.Arabic;
@@ -184,6 +189,11 @@ public sealed class MainForm : Form
         Text = Strings.AppTitle;
         _titleLabel.Text = Strings.AppTitle;
         _versionLabel.Text = Strings.Version(typeof(MainForm).Assembly.GetName().Version.ToString(3));
+        _pdfMenu.Text = Strings.PdfToolsMenu;
+        _deletePagesItem.Text = Strings.DeletePages;
+        _deletePagesItem.ToolTipText = Strings.DeletePagesTip;
+        _numberPagesItem.Text = Strings.AddPageNumbers;
+        _numberPagesItem.ToolTipText = Strings.AddPageNumbersTip;
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
         _helpItem.Text = Strings.HelpMenu;
@@ -340,6 +350,8 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_interfaceMenu);
         _settingsMenu.DropDownItems.Add(_showLogItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
+        _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem });
+        menu.Items.Add(_pdfMenu);
         menu.Items.Add(_settingsMenu);
         menu.Items.Add(_helpItem);
         menu.Items.Add(_aboutItem);
@@ -423,6 +435,8 @@ public sealed class MainForm : Form
         _aboutItem.Click += (_, _) => ShowAbout();
         _showLogItem.Click += (_, _) => { ShowLog(!_showLogItem.Checked); RememberChoices(); };
         _browseButton.Click += BrowseButton_Click;
+        _deletePagesItem.Click += (_, _) => DeletePages();
+        _numberPagesItem.Click += (_, _) => AddPageNumbers();
         DragEnter += (_, e) =>
         {
             e.Effect = CanDrop(e) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -623,9 +637,11 @@ public sealed class MainForm : Form
             }
 
             DateTime modified = File.GetLastWriteTimeUtc(path);
+            byte[] converted = word ? await WordConverter.ToPdfAsync(path) : null;
             var renderer = word
-                ? await PdfPageRenderer.OpenAsync(await WordConverter.ToPdfAsync(path))
+                ? await PdfPageRenderer.OpenAsync(converted)
                 : await PdfPageRenderer.OpenAsync(path);
+            _wordPdf = converted;
             _fileModified = modified;
             _renderer?.Dispose();
             _renderer = renderer;
@@ -650,6 +666,100 @@ public sealed class MainForm : Form
         {
             _progress.Style = ProgressBarStyle.Blocks;
             SetRunning(false);
+        }
+    }
+
+    // ---- Editing the document -------------------------------------------
+    private async void DeletePages()
+    {
+        if (!HasFile()) return;
+        using var form = new DeletePagesForm(_renderer) { Icon = Icon };
+        await EditAsync(form, () =>
+        {
+            var pages = form.Pages;
+            return (pdf => PdfEditor.DeletePages(pdf, pages), Strings.DeletedLog(PdfEditor.FormatPages(pages)));
+        });
+    }
+
+    private async void AddPageNumbers()
+    {
+        if (!HasFile()) return;
+        using var form = new PageNumbersForm(_renderer) { Icon = Icon };
+        await EditAsync(form, () =>
+        {
+            var options = form.Options;
+            return (pdf => PdfEditor.AddPageNumbers(pdf, options), Strings.NumberedLog(options.FromPage, options.ToPage));
+        });
+    }
+
+    private bool HasFile()
+    {
+        if (_renderer != null) return true;
+        Dialogs.Warn(this, Strings.NoFileTitle, Strings.ChooseFirst);
+        return false;
+    }
+
+    /// <summary>
+    /// Shows an editing window, saves the changed copy under a new name and opens it, ready to print.
+    /// Cancelling the save returns to the editing window with the choices kept.
+    /// </summary>
+    private async Task EditAsync(Form form, Func<(Func<byte[], byte[]> Change, string Done)> choice)
+    {
+        string output;
+        do
+        {
+            if (form.ShowDialog(this) != DialogResult.OK) return;
+            output = ChooseOutput();
+        }
+        while (output == null);
+
+        var (change, done) = choice();
+        bool saved = false;
+        SetRunning(true);
+        try
+        {
+            SetStep(Strings.SavingPdf);
+            // The page numbers chosen belong to the file as it was opened.
+            if (_wordPdf == null && File.GetLastWriteTimeUtc(_filePath) != _fileModified)
+                throw new IOException(Strings.ChangedSinceOpened);
+
+            byte[] source = _wordPdf ?? await File.ReadAllBytesAsync(_filePath);
+            await Task.Run(() => File.WriteAllBytes(output, change(source)));
+            Log(done);
+            Log(Strings.SavedAs(output));
+            saved = true;
+        }
+        catch (Exception ex)
+        {
+            Log(Strings.CouldNotSave(ex.Message));
+            SetStep(Strings.CouldNotSave(ex.Message));
+            Dialogs.Warn(this, Strings.CouldNotSaveTitle, Strings.CouldNotSave(ex.Message));
+        }
+        finally
+        {
+            SetRunning(false);
+        }
+
+        if (saved) await OpenFileAsync(output);
+    }
+
+    /// <summary>Where to save the changed copy, or null if cancelled. The opened file is not replaced.</summary>
+    private string ChooseOutput()
+    {
+        while (true)
+        {
+            using var dialog = new SaveFileDialog
+            {
+                Title = Strings.SaveTitle,
+                Filter = Strings.PdfFilter,
+                DefaultExt = "pdf",
+                InitialDirectory = Path.GetDirectoryName(_filePath),
+                FileName = Strings.EditedName(Path.GetFileNameWithoutExtension(_filePath)),
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return null;
+            if (!string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_filePath), StringComparison.OrdinalIgnoreCase))
+                return dialog.FileName;
+            Dialogs.Warn(this, Strings.SaveTitle, Strings.KeepOriginal);
         }
     }
 
@@ -1056,6 +1166,7 @@ public sealed class MainForm : Form
         _interfaceMenu.Enabled = !running;
         _startButton.Enabled = !running;
         _previewButton.Enabled = !running;
+        _pdfMenu.Enabled = !running;
         _browseButton.Enabled = !running;
         _dropZone.Enabled = !running;
         _printerCombo.Enabled = !running;

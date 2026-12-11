@@ -1,0 +1,236 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
+
+namespace ManualDuplexPrinter;
+
+public enum NumberPosition { BottomLeft, BottomCenter, BottomRight, TopLeft, TopCenter, TopRight }
+
+public enum NumberFormat { Number, NumberOfTotal, PageNumber, PageNumberOfTotal }
+
+/// <summary>How page numbers are written onto a document.</summary>
+public sealed record PageNumberOptions
+{
+    public NumberPosition Position { get; init; } = NumberPosition.BottomCenter;
+    /// <summary>For a book-like layout: even pages get the opposite side.</summary>
+    public bool MirrorEvenPages { get; init; }
+    /// <summary>Distance from the page edges, in millimetres.</summary>
+    public float Margin { get; init; } = 12;
+    /// <summary>The number given to <see cref="FromPage"/>.</summary>
+    public int FirstNumber { get; init; } = 1;
+    public int FromPage { get; init; } = 1;
+    public int ToPage { get; init; } = 1;
+    public NumberFormat Format { get; init; } = NumberFormat.Number;
+    /// <summary>Arabic digits and words instead of English ones.</summary>
+    public bool Arabic { get; init; }
+    public float FontSize { get; init; } = 12;
+    public bool Bold { get; init; }
+
+    /// <summary>What is written on a page, or null if that page gets no number.</summary>
+    public string TextFor(int page)
+    {
+        if (page < FromPage || page > ToPage) return null;
+        string number = Digits(FirstNumber + page - FromPage);
+        string total = Digits(FirstNumber + ToPage - FromPage);
+        return Format switch
+        {
+            NumberFormat.NumberOfTotal => $"{number} / {total}",
+            NumberFormat.PageNumber => Arabic ? $"صفحة {number}" : $"Page {number}",
+            NumberFormat.PageNumberOfTotal => Arabic ? $"صفحة {number} من {total}" : $"Page {number} of {total}",
+            _ => number,
+        };
+    }
+
+    private string Digits(int value) => Arabic
+        ? string.Concat(value.ToString().Select(c => (char)('٠' + (c - '0'))))
+        : value.ToString();
+}
+
+/// <summary>Makes changed copies of a PDF: with pages removed, or with page numbers added.</summary>
+public static class PdfEditor
+{
+    private const float PointsPerMm = 72f / 25.4f;
+
+    /// <summary>A copy of the document without the given 1-based pages.</summary>
+    public static byte[] DeletePages(byte[] pdf, IReadOnlySet<int> pages)
+    {
+        using var input = new MemoryStream(pdf);
+        using PdfDocument source = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+        using var result = new PdfDocument();
+        for (int i = 0; i < source.PageCount; i++)
+        {
+            if (!pages.Contains(i + 1)) result.AddPage(source.Pages[i]);
+        }
+        return Save(result);
+    }
+
+    /// <summary>A copy of the document with page numbers written on it.</summary>
+    public static byte[] AddPageNumbers(byte[] pdf, PageNumberOptions options)
+    {
+        using var input = new MemoryStream(pdf);
+        using PdfDocument document = PdfReader.Open(input, PdfDocumentOpenMode.Modify);
+        for (int i = 0; i < document.PageCount; i++)
+        {
+            if (options.TextFor(i + 1) != null) Stamp(document.Pages[i], options, i + 1);
+        }
+        return Save(document);
+    }
+
+    private static byte[] Save(PdfDocument document)
+    {
+        using var output = new MemoryStream();
+        document.Save(output, closeStream: false);
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// The outline of a page's number, placed on the page as it is seen: origin at the top left,
+    /// in points. Writing the PDF and the preview both use it. Outlines are used instead of PDF
+    /// text so that Windows shapes the Arabic and no font has to be embedded.
+    /// </summary>
+    public static GraphicsPath NumberOutline(PageNumberOptions options, int page, SizeF pageSize)
+    {
+        var path = new GraphicsPath(FillMode.Winding);
+        string text = options.TextFor(page);
+        if (text == null) return path;
+
+        using (var family = new FontFamily("Arial"))
+        using (var format = new StringFormat(StringFormat.GenericTypographic))
+        {
+            if (options.Arabic) format.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+            var style = options.Bold ? FontStyle.Bold : FontStyle.Regular;
+            path.AddString(text, family, (int)style, options.FontSize, PointF.Empty, format);
+        }
+
+        var position = options.Position;
+        bool top = position >= NumberPosition.TopLeft;
+        int column = (int)position % 3;   // 0 left, 1 centre, 2 right
+        if (options.MirrorEvenPages && page % 2 == 0) column = 2 - column;
+
+        RectangleF bounds = path.GetBounds();
+        float margin = options.Margin * PointsPerMm;
+        float x = column == 0 ? margin
+            : column == 1 ? (pageSize.Width - bounds.Width) / 2
+            : pageSize.Width - margin - bounds.Width;
+        float y = top ? margin : pageSize.Height - margin - bounds.Height;
+
+        using var move = new Matrix();
+        move.Translate(x - bounds.X, y - bounds.Y);
+        path.Transform(move);
+        return path;
+    }
+
+    private static void Stamp(PdfPage page, PageNumberOptions options, int number)
+    {
+        // What is seen is the crop box, turned clockwise by the page's rotation.
+        PdfRectangle media = page.MediaBox;
+        PdfRectangle crop = page.Elements.ContainsKey("/CropBox") ? page.CropBox : media;
+        double left = Math.Max(Math.Min(crop.X1, crop.X2), Math.Min(media.X1, media.X2));
+        double right = Math.Min(Math.Max(crop.X1, crop.X2), Math.Max(media.X1, media.X2));
+        double bottom = Math.Max(Math.Min(crop.Y1, crop.Y2), Math.Min(media.Y1, media.Y2));
+        double top = Math.Min(Math.Max(crop.Y1, crop.Y2), Math.Max(media.Y1, media.Y2));
+
+        int rotation = ((page.Rotate % 360) + 360) % 360;
+        bool sideways = rotation == 90 || rotation == 270;
+        var seen = new SizeF((float)(sideways ? top - bottom : right - left),
+                             (float)(sideways ? right - left : top - bottom));
+
+        using GraphicsPath outline = NumberOutline(options, number, seen);
+
+        // From the page as seen to the PDF's own coordinates (origin at the bottom left, y upwards).
+        PointF ToPdf(PointF p) => rotation switch
+        {
+            90 => new PointF((float)left + p.Y, (float)bottom + p.X),
+            180 => new PointF((float)right - p.X, (float)bottom + p.Y),
+            270 => new PointF((float)right - p.Y, (float)top - p.X),
+            _ => new PointF((float)left + p.X, (float)top - p.Y),
+        };
+
+        // PDFsharp tries to allow for rotation itself; it is hidden while drawing so that only ToPdf does.
+        int original = page.Rotate;
+        page.Rotate = 0;
+        using (XGraphics graphics = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
+        {
+            double height = page.Height.Point;
+            XPoint ToCanvas(PointF seenPoint)
+            {
+                PointF p = ToPdf(seenPoint);
+                return new XPoint(p.X, height - p.Y);
+            }
+            graphics.DrawPath(XBrushes.Black, ToXPath(outline, ToCanvas));
+        }
+        page.Rotate = original;
+    }
+
+    private static XGraphicsPath ToXPath(GraphicsPath source, Func<PointF, XPoint> map)
+    {
+        var path = new XGraphicsPath { FillMode = XFillMode.Winding };
+        PointF[] points = source.PathPoints;
+        byte[] types = source.PathTypes;
+        for (int i = 0; i < points.Length; i++)
+        {
+            var type = (PathPointType)types[i] & PathPointType.PathTypeMask;
+            int last = i;
+            if (type == PathPointType.Start)
+            {
+                path.StartFigure();
+                continue;
+            }
+            if (type == PathPointType.Line)
+            {
+                path.AddLine(map(points[i - 1]), map(points[i]));
+            }
+            else   // a curve: two control points and an end point
+            {
+                last = i + 2;
+                path.AddBezier(map(points[i - 1]), map(points[i]), map(points[i + 1]), map(points[last]));
+            }
+            if (((PathPointType)types[last] & PathPointType.CloseSubpath) != 0) path.CloseFigure();
+            i = last;
+        }
+        return path;
+    }
+
+    /// <summary>Reads a list such as "2, 5-7". False if it is not understood or out of range.</summary>
+    public static bool TryParsePages(string text, int pageCount, out SortedSet<int> pages)
+    {
+        pages = new SortedSet<int>();
+        // Arabic digits and comma are accepted as well.
+        string plain = string.Concat(text.Select(c =>
+            c >= '٠' && c <= '٩' ? (char)('0' + (c - '٠')) : c == '،' ? ',' : c));
+
+        foreach (string part in plain.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] ends = part.Split('-', StringSplitOptions.TrimEntries);
+            if (ends.Length > 2 || !int.TryParse(ends[0], out int from) || !int.TryParse(ends[^1], out int to) ||
+                from < 1 || to < from || to > pageCount)
+                return false;
+            for (int page = from; page <= to; page++) pages.Add(page);
+        }
+        return true;
+    }
+
+    /// <summary>The shortest list for the pages, such as "2, 5-7".</summary>
+    public static string FormatPages(IEnumerable<int> pages)
+    {
+        var parts = new List<string>();
+        int start = 0, end = 0;
+        void Close()
+        {
+            if (start != 0) parts.Add(start == end ? $"{start}" : $"{start}-{end}");
+        }
+        foreach (int page in pages.OrderBy(p => p))
+        {
+            if (page != end + 1 || start == 0)
+            {
+                Close();
+                start = page;
+            }
+            end = page;
+        }
+        Close();
+        return string.Join(", ", parts);
+    }
+}

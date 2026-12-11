@@ -61,6 +61,68 @@ public static class Strings
     public static string ListSeparator => L(", ", "، ");
     public static string PageTotal(int count) => L($"({count} pages)", $"(عدد الصفحات: {count})");
 
+    // ---- Editing the document --------------------------------------------
+    public static string PdfToolsMenu => L("&PDF Tools", "أدوات PDF");
+    public static string DeletePages => L("Delete pages...", "حذف صفحات...");
+    public static string AddPageNumbers => L("Add page numbers...", "ترقيم الصفحات...");
+    public static string DeletePagesTip => L("Remove pages and save the result as a new PDF, which is then opened for printing.",
+        "احذف صفحات واحفظ الناتج في ملف PDF جديد يُفتح بعدها للطباعة.");
+    public static string AddPageNumbersTip => L("Write page numbers and save the result as a new PDF, which is then opened for printing.",
+        "أضف أرقام الصفحات واحفظ الناتج في ملف PDF جديد يُفتح بعدها للطباعة.");
+
+    public static string DeleteHint => L("Click a page to mark it for deletion; click it again to keep it.",
+        "اضغط على الصفحة لتحديدها للحذف، واضغط مرة أخرى للإبقاء عليها.");
+    public static string PagesToDelete => L("Pages to delete (for example 2, 5-7):", "الصفحات المراد حذفها (مثال: 2، 5-7):");
+    public static string DeleteCount(int delete, int keep) => L($"{delete} page(s) will be deleted, {keep} will remain.",
+        $"عدد الصفحات المحذوفة: {delete}، الباقية: {keep}.");
+    public static string BadPageList(int count) => L($"Use page numbers from 1 to {count}, such as 2, 5-7.",
+        $"استخدم أرقام صفحات من 1 إلى {count}، مثل 2، 5-7.");
+    public static string CannotDeleteAll => L("At least one page must remain.", "يجب أن تبقى صفحة واحدة على الأقل.");
+    public static string PageCaption(int page) => L($"Page {page}", $"الصفحة {page}");
+    public static string DeleteAndSave => L("Delete and save...", "حذف وحفظ...");
+
+    public static string PositionLabel => L("Position:", "الموضع:");
+    public static string BottomLeft => L("Bottom left", "أسفل اليسار");
+    public static string BottomCenter => L("Bottom centre", "أسفل الوسط");
+    public static string BottomRight => L("Bottom right", "أسفل اليمين");
+    public static string TopLeft => L("Top left", "أعلى اليسار");
+    public static string TopCenter => L("Top centre", "أعلى الوسط");
+    public static string TopRight => L("Top right", "أعلى اليمين");
+    public static string MirrorEven => L("Opposite side on even pages (book)", "الجهة المقابلة في الصفحات الزوجية (كتاب)");
+    public static string MarginLabel => L("Margin:", "الهامش:");
+    public static string MarginSmall => L("Small", "صغير");
+    public static string MarginMedium => L("Medium", "متوسط");
+    public static string MarginLarge => L("Large", "كبير");
+    public static string NumberLanguageLabel => L("Numbers in:", "لغة الترقيم:");
+    public static string NumbersEnglish => L("English (1 2 3)", "الإنجليزية (1 2 3)");
+    public static string NumbersArabic => L("Arabic (١ ٢ ٣)", "العربية (١ ٢ ٣)");
+    public static string FormatLabel => L("Text:", "الصيغة:");
+    public static string FirstNumberLabel => L("First number:", "أول رقم:");
+    public static string FromPageLabel => L("From page:", "من الصفحة:");
+    public static string ToPageLabel => L("To page:", "إلى الصفحة:");
+    public static string FontSizeLabel => L("Font size:", "حجم الخط:");
+    public static string BoldText => L("Bold", "خط عريض");
+    public static string PreviousPage => L("< Previous", "السابقة");
+    public static string NextPage => L("Next >", "التالية");
+    public static string PageOf(int page, int count) => L($"Page {page} of {count}", $"الصفحة {page} من {count}");
+    public static string AddAndSave => L("Add numbers and save...", "ترقيم وحفظ...");
+
+    public static string NoFileTitle => L("No file", "لا يوجد ملف");
+    public static string SaveTitle => L("Save the new PDF", "حفظ ملف PDF الجديد");
+    public static string PdfFilter => L("PDF files", "ملفات PDF") + " (*.pdf)|*.pdf";
+    public static string EditedName(string name) => L($"{name} (edited).pdf", $"{name} (معدل).pdf");
+    public static string KeepOriginal => L("Choose another name. The file you opened is kept as it is.",
+        "اختر اسماً آخر. يبقى الملف الذي فتحته كما هو.");
+    public static string ChangedSinceOpened => L("The file has changed since it was opened. Open it again.",
+        "تغيّر الملف بعد فتحه. افتحه من جديد.");
+    public static string SavingPdf => L("Saving the new PDF...", "جارٍ حفظ الملف الجديد...");
+    public static string DeletedLog(string pages) => L($"Deleted page(s) {pages}.", $"حُذفت الصفحات: {pages}.");
+    public static string NumberedLog(int from, int to) => L($"Added page numbers to pages {from} to {to}.",
+        $"أُضيفت الأرقام إلى الصفحات من {from} إلى {to}.");
+    public static string SavedAs(string path) => L($"Saved {path}", $"حُفظ الملف: {path}");
+    public static string CouldNotSaveTitle => L("Could not save", "تعذر الحفظ");
+    public static string CouldNotSave(string error) => L($"Could not save the new PDF: {error}", $"تعذر حفظ ملف PDF الجديد: {error}");
+
     // ---- Status and log --------------------------------------------------
     public static string Idle => L("Idle", "في الانتظار");
     public static string Welcome => L(
@@ -239,8 +301,8 @@ public static class Strings
         "الطباعة على الوجهين في خمس خطوات، وتقلب الورق مرة واحدة.");
     public static string HelpChooseTitle => L("1. Choose your file", "1. اختر الملف");
     public static string HelpChooseText => L(
-        "Click Browse, or drag a PDF or Word file onto the window. Then say whether the document is Arabic or English.",
-        "اضغط «استعراض» أو اسحب ملف PDF أو Word إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية.");
+        "Click Browse, or drag a PDF or Word file onto the window. Then say whether the document is Arabic or English. To delete pages or add page numbers first, use the PDF Tools menu.",
+        "اضغط «استعراض» أو اسحب ملف PDF أو Word إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية. ولحذف صفحات أو ترقيمها قبل الطباعة استخدم قائمة «أدوات PDF».");
     public static string HelpCheckTitle => L("2. Check before printing", "2. راجع قبل الطباعة");
     public static string HelpCheckText => L(
         "Check the printer, paper size and number of pages. Preview shows every sheet and prints nothing.",

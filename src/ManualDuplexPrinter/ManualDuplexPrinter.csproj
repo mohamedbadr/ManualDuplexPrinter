@@ -14,7 +14,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Product>Manual Duplex Printer</Product>
     <Company>Mohamed Badr</Company>
     <Copyright>© 2026 Mohamed Badr</Copyright>
@@ -23,6 +23,10 @@
   <ItemGroup>
     <!-- ApplicationIcon covers the exe file; the windows load this embedded copy. -->
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
   </ItemGroup>
 
 </Project>
