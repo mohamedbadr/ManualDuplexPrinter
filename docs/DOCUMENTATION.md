@@ -1,24 +1,26 @@
-# HANDOFF: Manual Duplex Printer
+# Manual Duplex Printer: Solution Documentation
 
-This document is for an LLM or developer who will continue, update, or support this app.
-Read it fully before editing. It records the requirements, the design, the code map, the
-known gaps, and how to verify changes. It is written from the code as delivered. The code
-has **not been compiled or run** in the environment where it was written, so the first step
-on any new machine is to build it and fix any compile errors.
+This is the official documentation of the solution, for anyone who develops or supports it.
+It records the requirements, the design, the code map, the known issues, and how to verify
+changes. End-user instructions are in the
+[README](../src/ManualDuplexPrinter/README.md).
+
+**Status (2026-12-11):** the solution builds with no warnings or errors. Runtime behavior
+and physical printing have not been verified.
 
 ---
 
 ## 1. Purpose and user context
 
 The user (Mohamed) has an **HP Color LaserJet 150nw**, which has no automatic duplex
-printing. He prints double-sided manually:
+printing. The manual double-sided workflow is:
 
 1. Print the odd pages.
 2. Flip the stack by hand.
 3. Print the even pages in reverse order.
 
-He prints both **Arabic and English** documents. Until now he did the page math by hand and
-used Adobe Reader's "Odd pages / Even pages / Reverse order" print settings.
+The documents are both **Arabic and English**. Before this app, the page math was done by
+hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings.
 
 **The app automates that workflow** with a WinForms GUI:
 
@@ -46,7 +48,7 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 | Topic | Decision |
 |---|---|
 | Input types | PDF only (no .docx) |
-| What Arabic/English changes | Page order and flip direction |
+| What Arabic/English changes | Page order and flip direction (as implemented: page order only; both use long edge) |
 | Print method | Built-in PDF rendering (no Adobe dependency) |
 | UI framework | WinForms, .NET 8 |
 | Flip edge | Long edge (book style) |
@@ -59,14 +61,18 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 ## 2. Project layout
 
 ```
-ManualDuplexPrinter/
-├── ManualDuplexPrinter.csproj   # net8.0-windows10.0.19041.0, WinForms, Nullable disabled, ImplicitUsings enabled
-├── Program.cs                   # [STAThread] Main -> ApplicationConfiguration.Initialize(); Application.Run(new MainForm())
-├── MainForm.cs                  # The whole UI (built in code, no .Designer.cs) and the job orchestration
-├── PdfPageRenderer.cs           # Windows.Data.Pdf wrapper: open PDF, page count, render page to Bitmap
-├── DuplexPlan.cs                # DuplexPlan (page sequences) and JobState (JSON persistence)
-├── README.md                    # User-facing build and usage notes
-└── HANDOFF.md                   # This file
+<repository root>/
+├── Printer.slnx                     # Solution file
+├── CLAUDE.md                        # Short guidance for Claude Code
+├── docs/
+│   └── DOCUMENTATION.md             # This file
+└── src/ManualDuplexPrinter/
+    ├── ManualDuplexPrinter.csproj   # net8.0-windows10.0.19041.0, WinForms, Nullable disabled, ImplicitUsings enabled
+    ├── Program.cs                   # [STAThread] Main -> ApplicationConfiguration.Initialize(); Application.Run(new MainForm())
+    ├── MainForm.cs                  # The whole UI (built in code, no .Designer.cs) and the job orchestration
+    ├── PdfPageRenderer.cs           # Windows.Data.Pdf wrapper: open PDF, page count, render page to Bitmap
+    ├── DuplexPlan.cs                # DuplexPlan (page sequences) and JobState (JSON persistence)
+    └── README.md                    # User-facing build and usage notes
 ```
 
 There is **no designer file**. All controls are created as fields and laid out in
@@ -106,8 +112,9 @@ PDF engine.
 - `RenderPage` is **synchronous** from the caller's point of view. It calls
   `Task.Run(...).GetAwaiter().GetResult()`. It is called from inside `PrintPage`, which runs on
   the UI thread. This is safe because the render task does not need the UI thread.
-- `PrintDocument.Print()` is **blocking**. The UI stays responsive only through
-  `Application.DoEvents()` inside the pause loop in `WaitWhilePaused`. Preserve this when editing.
+- `PrintDocument.Print()` is **blocking**. The only message pumping during a pass is
+  `Application.DoEvents()` inside the pause loop in `WaitWhilePaused`, which runs only when
+  `_paused` is already true (see issue A in section 7).
   Do not run `Print()` on a background thread without also marshalling UI updates.
 - The flip prompt uses a `TaskCompletionSource<bool>` (`_flipGate`). The Continue button sets it.
   Stop cancels it through `CancellationToken` registration.
@@ -130,14 +137,19 @@ start
   v
 clear state file (if persist) -> "Job complete"
 
-Stop at any point -> OperationCanceledException -> "Stopped", progress saved
+Stop -> OperationCanceledException -> "Stopped" (completed passes stay saved)
 Any other exception -> "Error: ..." in status and log
 ```
 
-Resume semantics: the state file records only **pass-level** completion. If the user stops
-during pass 1, pass 1 is reprinted entirely on resume. If stopped during pass 2, pass 1 is
-skipped and the app goes straight to the flip prompt. This is intentional and simple.
-Page-level resume is listed as a possible enhancement in section 8.
+Resume semantics: the state file records only **pass-level** completion and is first written
+when pass 1 finishes. Stopping during pass 1 saves nothing, so the next Start is a fresh job
+and offers no resume, although the status and log still say progress is saved. Stopping at
+the flip prompt or during pass 2 resumes at the flip prompt. Page-level resume is listed as
+a possible enhancement in section 8.
+
+An older state file is not removed when a new job starts. If the user answers "No" (start
+over) or runs a different job, then stops during pass 1, the older state remains and can
+still be offered for its own file and settings.
 
 ---
 
@@ -153,13 +165,14 @@ Page-level resume is listed as a possible enhancement in section 8.
 Example with 5 pages, English: front `1, 3, 5`; back `4, 2`.
 
 **The Arabic mode is a hypothesis.** It mirrors both passes. The user has not yet confirmed
-which real physical order matches his printed Arabic output. Verify with the test print
+which physical order matches the printed Arabic output. Verify with the test print
 (pages 1 and 2 only) and change the logic if needed. Any change must be made in
 `DuplexPlan.Build` only, so the rest of the app needs no edits.
 
 **Known edge cases:**
 - `totalPages = 0` produces empty lists. The UI prevents this via `Pages to print >= 1`.
 - `totalPages = 1` produces an empty `BackPass`. The app skips the flip prompt in that case.
+- Odd page counts above 1 have one more sheet than back pages (see issue C in section 7).
 
 `JobState` (same file) is a plain POCO serialized with `System.Text.Json`:
 
@@ -278,11 +291,23 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 
 ---
 
-## 7. Known gaps and limitations (be honest about these)
+## 7. Known issues and limitations
+
+### 7.1 Likely defects
+
+Found by reading the code. None has been reproduced at runtime or on the printer.
+
+| ID | Issue | Impact | Suggested fix |
+|---|---|---|---|
+| A | No messages are processed during a pass unless already paused | Pause, Stop and window close probably do not respond until the pass ends, which breaks the "stop at any time" requirement | Print on a dedicated thread and marshal UI updates |
+| B | Stopping during pass 1 writes no state file | No resume is offered; the "Progress saved" message is wrong | Save state when the job starts, or correct the message |
+| C | English order with an odd page count assumes the last sheet feeds first on pass 2 | For 5 pages, page 4 would print on the back of page 5. The 2-page test print cannot reveal this | Tell the user to remove the last sheet before reloading, or start pass 2 with a blank page |
+
+### 7.2 Limitations
 
 | # | Gap | Impact | Suggested fix |
 |---|---|---|---|
-| 1 | **Never compiled or run** | Compile or runtime errors possible, especially in WinRT calls | Build first; fix any errors |
+| 1 | Not yet run or printed | Runtime errors possible, especially in WinRT calls | Work through the checklist in section 9 |
 | 2 | Arabic order is a hypothesis | Back sides may be misaligned for Arabic | Verify with test print; edit `DuplexPlan.Build` |
 | 3 | `Print()` blocks the UI thread | Window can feel frozen; only the pause loop pumps messages | Move to `PrintController` with async pages or run on a dedicated STA thread with `Invoke` |
 | 4 | Resume is pass-level only | Stopping during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
@@ -312,25 +337,29 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 
 ## 9. How to build and verify
 
-### Build
+### Build, run, publish
+Run from the repository root:
 ```
-dotnet build
-dotnet run
+dotnet build Printer.slnx
+dotnet run --project src/ManualDuplexPrinter
+dotnet publish src/ManualDuplexPrinter -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
-Requires the .NET 8 SDK and Windows 10 19041 or newer.
+Requires the .NET 8 SDK and Windows 10 19041 or newer. The publish command produces a
+single self-contained exe and is optional.
 
 ### Manual test checklist
 1. Start the app. The printer list is populated and the default printer is selected.
 2. Browse to a 1-page PDF. Page count shows 1. Start should print pass 1 only (no flip prompt).
 3. Browse to a 5-page PDF. Summary shows front `1, 3, 5` and back `4, 2` in English mode.
 4. Switch to Arabic. "Reverse page order" turns on. Summary shows front `5, 3, 1` and back `2, 4`.
-5. Set Pages to print to 3. Summary updates to front `1, 3` and back `2`.
+5. Still in Arabic mode, set Pages to print to 3. Summary updates to front `3, 1` and back `2`.
 6. Run Test print. Pages 1 and 2 print. Confirm the flip and orientation match the real printer.
 7. Run a full job. Pass 1 prints. Flip prompt appears. Continue enables. Pass 2 prints. Log says "Job complete" and the state file is deleted.
-8. Start a job and press Pause during pass 1. Status shows "Paused". Unpause continues.
-9. Start a job and press Stop during pass 1. Status shows "Stopped". Restart the app and Start the same file. The app offers to resume. Yes reprints pass 1.
+8. Start a job and press Pause during pass 1. Status shows "Paused". Unpause continues. (Expected to fail until issue A is fixed.)
+9. With no saved state, start a job and press Stop during pass 1. Status shows "Stopped". Restart the app and Start the same file. No resume is offered (issue B). (Stop may not respond because of issue A.)
 10. Stop during the flip prompt. Restart. Resume goes straight to the flip prompt, not pass 1.
 11. Close the window during a job. The confirmation appears. No stops the close.
+12. Run a full English job with 5 pages. Check that page 4 is on the back of page 3 and the back of page 5 is blank (issue C).
 
 ---
 
@@ -369,5 +398,6 @@ Requires the .NET 8 SDK and Windows 10 19041 or newer.
 
 - Does the Arabic reversed mode produce correct back sides on the HP 150nw? (Verify with test print.)
 - Does the HP 150nw need the paper loaded with the printed side up or down for the back pass? (Test print.)
+- With an odd page count, which sheet does the printer feed first on pass 2? (Print 5 pages.)
 - Should the app support short-edge flip?
 - Should the app be packaged as a single exe?
