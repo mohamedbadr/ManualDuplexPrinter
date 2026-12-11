@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Text.Json;
 
 namespace ManualDuplexPrinter;
@@ -5,6 +6,9 @@ namespace ManualDuplexPrinter;
 /// <summary>Which pages go on each pass of a manual duplex job.</summary>
 public sealed class DuplexPlan
 {
+    /// <summary>A pass entry that feeds a sheet through without printing a page on it.</summary>
+    public const int Blank = 0;
+
     /// <summary>Pass 1: front sides (odd pages).</summary>
     public List<int> FrontPass { get; }
 
@@ -19,8 +23,9 @@ public sealed class DuplexPlan
 
     /// <summary>
     /// Standard long-edge plan: odd pages ascending, then even pages descending.
-    /// When reverseForArabic is true, both passes run in the mirrored order,
-    /// which matches right-to-left documents. Confirm with the test print first.
+    /// With an odd page count the last sheet has no back but is fed first in pass 2,
+    /// so that pass starts with a blank.
+    /// When reverseForArabic is true, both passes run in the mirrored order.
     /// </summary>
     public static DuplexPlan Build(int totalPages, bool reverseForArabic)
     {
@@ -30,11 +35,40 @@ public sealed class DuplexPlan
         if (!reverseForArabic)
         {
             evens.Reverse();
+            if (evens.Count > 0 && odds.Count > evens.Count) evens.Insert(0, Blank);
             return new DuplexPlan(odds, evens);
         }
 
         odds.Reverse();
         return new DuplexPlan(odds, evens);
+    }
+
+    /// <summary>
+    /// The finished sheets in reading order, assuming the sheet printed last in pass 1
+    /// is fed first in pass 2.
+    /// </summary>
+    public IReadOnlyList<(int Front, int Back)> Sheets()
+    {
+        var fed = Enumerable.Reverse(FrontPass).ToList();
+        return fed.Select((front, i) => (Front: front, Back: i < BackPass.Count ? BackPass[i] : Blank))
+                  .OrderBy(sheet => sheet.Front)
+                  .ToList();
+    }
+}
+
+/// <summary>Where a PDF page goes on the paper. Shared by printing and preview.</summary>
+public static class PageLayout
+{
+    /// <summary>
+    /// Centres the page on the paper at its real size, shrinking it only if it is larger
+    /// than the paper. Both sizes must use the same unit.
+    /// </summary>
+    public static RectangleF Place(SizeF page, SizeF paper)
+    {
+        float ratio = Math.Min(1f, Math.Min(paper.Width / page.Width, paper.Height / page.Height));
+        float width = page.Width * ratio;
+        float height = page.Height * ratio;
+        return new RectangleF((paper.Width - width) / 2, (paper.Height - height) / 2, width, height);
     }
 }
 

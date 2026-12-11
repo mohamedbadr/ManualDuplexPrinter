@@ -5,19 +5,21 @@ using System.Windows.Forms;
 namespace ManualDuplexPrinter;
 
 /// <summary>
-/// Main window. Walks through: choose PDF -> confirm page count and settings ->
+/// Main window. Walks through: choose PDF -> confirm page count and settings -> preview ->
 /// print odd pages -> you flip the stack -> print even pages in reverse.
 /// Pause, Stop and resume are available at any time.
 /// </summary>
 public sealed class MainForm : Form
 {
+    private const int PrintDpi = 200;
+
     // ---- Controls -------------------------------------------------------
     private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill };
     private readonly Button _browseButton = new() { Text = "Browse...", AutoSize = true };
 
     private readonly RadioButton _englishRadio = new() { Text = "English", Checked = true, AutoSize = true };
     private readonly RadioButton _arabicRadio = new() { Text = "Arabic (right-to-left)", AutoSize = true };
-    private readonly CheckBox _reverseCheck = new() { Text = "Reverse page order (Arabic default; confirm with the test print)", AutoSize = true };
+    private readonly CheckBox _reverseCheck = new() { Text = "Reverse page order (Arabic default; check with Preview)", AutoSize = true };
 
     private readonly ComboBox _printerCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _paperCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DisplayMember = "PaperName" };
@@ -29,7 +31,7 @@ public sealed class MainForm : Form
     private readonly Label _summaryLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0) };
 
     private readonly Button _startButton = new() { Text = "Start job", AutoSize = true };
-    private readonly Button _testButton = new() { Text = "Test print (pages 1-2)", AutoSize = true };
+    private readonly Button _previewButton = new() { Text = "Preview", AutoSize = true };
     private readonly Button _pauseButton = new() { Text = "Pause", AutoSize = true, Enabled = false };
     private readonly Button _continueButton = new() { Text = "Continue (stack flipped)", AutoSize = true, Enabled = false };
     private readonly Button _stopButton = new() { Text = "Stop", AutoSize = true, Enabled = false };
@@ -88,7 +90,7 @@ public sealed class MainForm : Form
 
         var languagePanel = Flow(_englishRadio, _arabicRadio);
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
-        var actionsPanel = Flow(_startButton, _testButton, _pauseButton, _continueButton, _stopButton);
+        var actionsPanel = Flow(_previewButton, _startButton, _pauseButton, _continueButton, _stopButton);
 
         AddRow(root, "PDF file:", filePanel);
         AddRow(root, "Language:", languagePanel);
@@ -138,7 +140,7 @@ public sealed class MainForm : Form
         _pagesUpDown.ValueChanged += (_, _) => UpdateSummary();
 
         _startButton.Click += StartButton_Click;
-        _testButton.Click += TestButton_Click;
+        _previewButton.Click += (_, _) => ShowPreview();
         _pauseButton.Click += (_, _) => TogglePause();
         _continueButton.Click += (_, _) => _flipGate?.TrySetResult(true);
         _stopButton.Click += (_, _) => StopJob();
@@ -203,7 +205,7 @@ public sealed class MainForm : Form
             _pageCountLabel.Text = $"detected {_renderer.PageCount} page(s). Lower this if you want fewer.";
 
             Log($"Detected {_renderer.PageCount} page(s) in {Path.GetFileName(_pdfPath)}. Confirm the page count before starting.");
-            SetStep("Ready. Confirm settings, then Start job.");
+            SetStep("Ready. Confirm settings, check Preview, then Start job.");
             UpdateSummary();
         }
         catch (Exception ex)
@@ -213,7 +215,23 @@ public sealed class MainForm : Form
         }
     }
 
-    // ---- Starting and testing -------------------------------------------
+    // ---- Preview and start ----------------------------------------------
+    private void ShowPreview()
+    {
+        if (!ValidateReady()) return;
+
+        var plan = DuplexPlan.Build((int)_pagesUpDown.Value, _reverseCheck.Checked);
+        try
+        {
+            using var preview = new PreviewForm(_renderer, plan, (PaperSize)_paperCombo.SelectedItem);
+            preview.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            Log("Could not show the preview: " + ex.Message);
+        }
+    }
+
     private async void StartButton_Click(object sender, EventArgs e)
     {
         if (!ValidateReady()) return;
@@ -224,8 +242,8 @@ public sealed class MainForm : Form
 
         string message =
             $"Print {total} page(s) of {Path.GetFileName(_pdfPath)} on '{_printerCombo.SelectedItem}'?\n\n" +
-            $"Pass 1 (front sides): {Preview(plan.FrontPass)}\n" +
-            $"Pass 2 (back sides, after you flip the stack): {Preview(plan.BackPass)}";
+            $"Pass 1 (front sides): {Describe(plan.FrontPass)}\n" +
+            $"Pass 2 (back sides, after you flip the stack): {Describe(plan.BackPass)}";
         if (MessageBox.Show(this, message, "Confirm job", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
 
@@ -248,18 +266,7 @@ public sealed class MainForm : Form
             state = new JobState { FilePath = _pdfPath, TotalPages = total, ArabicOrder = reverse };
         }
 
-        await RunJobAsync(state, plan, persist: true);
-    }
-
-    private async void TestButton_Click(object sender, EventArgs e)
-    {
-        if (!ValidateReady()) return;
-
-        int total = Math.Min(2, (int)_pagesUpDown.Value);
-        bool reverse = _reverseCheck.Checked;
-        var state = new JobState { FilePath = _pdfPath, TotalPages = total, ArabicOrder = reverse };
-        Log("Test print: pages 1 and 2 only. Use it to confirm the flip direction before the full job.");
-        await RunJobAsync(state, DuplexPlan.Build(total, reverse), persist: false);
+        await RunJobAsync(state, plan);
     }
 
     private bool ValidateReady()
@@ -278,7 +285,7 @@ public sealed class MainForm : Form
     }
 
     // ---- The job --------------------------------------------------------
-    private async Task RunJobAsync(JobState state, DuplexPlan plan, bool persist)
+    private async Task RunJobAsync(JobState state, DuplexPlan plan)
     {
         _cts = new CancellationTokenSource();
         _paused = false;
@@ -296,10 +303,10 @@ public sealed class MainForm : Form
 
             if (!state.FrontPassDone)
             {
-                Log($"Pass 1 of 2: front sides. Pages: {Preview(plan.FrontPass)}");
+                Log($"Pass 1 of 2: front sides. Pages: {Describe(plan.FrontPass)}");
                 PrintPass(plan.FrontPass, "Pass 1 (front)", copies, printer, paper);
                 state.FrontPassDone = true;
-                if (persist) state.Save();
+                state.Save();
                 Log("Pass 1 finished.");
             }
 
@@ -308,24 +315,24 @@ public sealed class MainForm : Form
                 if (plan.BackPass.Count > 0)
                 {
                     await WaitForFlipAsync(
-                        "Turn the printed stack over along the long edge and reload it. Check the test print orientation. Then click Continue.");
+                        "Turn the printed stack over along the long edge and reload it. Then click Continue.");
                 }
 
-                Log($"Pass 2 of 2: back sides. Pages: {Preview(plan.BackPass)}");
+                Log($"Pass 2 of 2: back sides. Pages: {Describe(plan.BackPass)}");
                 PrintPass(plan.BackPass, "Pass 2 (back)", copies, printer, paper);
                 state.BackPassDone = true;
-                if (persist) state.Save();
+                state.Save();
                 Log("Pass 2 finished.");
             }
 
-            if (persist) JobState.Clear();
+            JobState.Clear();
             SetStep("Finished. All pages printed.");
             Log("Job complete.");
         }
         catch (OperationCanceledException)
         {
-            SetStep("Stopped. " + (persist ? "Progress is saved; you can resume later." : "Test stopped."));
-            Log("Stopped by you." + (persist ? " Progress saved; a stopped pass is printed again on resume." : ""));
+            SetStep("Stopped. Progress is saved; you can resume later.");
+            Log("Stopped by you. Progress saved; a stopped pass is printed again on resume.");
         }
         catch (Exception ex)
         {
@@ -369,10 +376,23 @@ public sealed class MainForm : Form
             if (token.IsCancellationRequested) { e.Cancel = true; return; }
 
             int pageNumber = pages[index];
-            SetStep($"{passName}: printing page {pageNumber} ({index + 1} of {pages.Count})");
+            string what = pageNumber == DuplexPlan.Blank ? "a blank side" : $"page {pageNumber}";
+            SetStep($"{passName}: printing {what} ({index + 1} of {pages.Count})");
 
-            using Bitmap bitmap = _renderer.RenderPage(pageNumber, 200);
-            e.Graphics.DrawImage(bitmap, FitInside(bitmap.Size, e.MarginBounds));
+            if (pageNumber == DuplexPlan.Blank)
+            {
+                // Draw something invisible so the driver still feeds the sheet.
+                e.Graphics.FillRectangle(Brushes.White, 0, 0, 1, 1);
+            }
+            else
+            {
+                using Bitmap bitmap = _renderer.RenderPage(pageNumber, PrintDpi);
+                // Printer units are hundredths of an inch, measured from the printable area.
+                var size = new SizeF(bitmap.Width * 100f / PrintDpi, bitmap.Height * 100f / PrintDpi);
+                RectangleF place = PageLayout.Place(size, e.PageBounds.Size);
+                place.Offset(-e.PageSettings.HardMarginX, -e.PageSettings.HardMarginY);
+                e.Graphics.DrawImage(bitmap, place);
+            }
 
             index++;
             _progress.Value = index;
@@ -434,7 +454,7 @@ public sealed class MainForm : Form
     private void SetRunning(bool running)
     {
         _startButton.Enabled = !running;
-        _testButton.Enabled = !running;
+        _previewButton.Enabled = !running;
         _browseButton.Enabled = !running;
         _printerCombo.Enabled = !running;
         _paperCombo.Enabled = !running;
@@ -470,27 +490,15 @@ public sealed class MainForm : Form
         _summaryLabel.Text =
             $"Printer: {printer}   |   Paper: {paper}   |   Copies per side: {_copiesUpDown.Value}   |   Order: {order}\n" +
             $"Flip: long edge (manual)   |   Pages: {total}\n" +
-            $"Pass 1 (front): {Preview(plan.FrontPass)}\n" +
-            $"Pass 2 (back):  {Preview(plan.BackPass)}";
+            $"Pass 1 (front): {Describe(plan.FrontPass)}\n" +
+            $"Pass 2 (back):  {Describe(plan.BackPass)}";
     }
 
-    private static string Preview(IReadOnlyList<int> pages)
+    private static string Describe(IReadOnlyList<int> pages)
     {
         if (pages.Count == 0) return "(none)";
         const int max = 12;
-        string head = string.Join(", ", pages.Take(max));
+        string head = string.Join(", ", pages.Take(max).Select(p => p == DuplexPlan.Blank ? "blank" : p.ToString()));
         return pages.Count > max ? $"{head}, ... ({pages.Count} pages)" : $"{head} ({pages.Count} pages)";
-    }
-
-    private static Rectangle FitInside(Size source, Rectangle target)
-    {
-        double ratio = Math.Min((double)target.Width / source.Width, (double)target.Height / source.Height);
-        int width = (int)(source.Width * ratio);
-        int height = (int)(source.Height * ratio);
-        return new Rectangle(
-            target.X + (target.Width - width) / 2,
-            target.Y + (target.Height - height) / 2,
-            width,
-            height);
     }
 }

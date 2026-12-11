@@ -1,11 +1,11 @@
-# Manual Duplex Printer (C# / WinForms, .NET 8)
+# Manual Duplex Printer (C# / WinForms, .NET 10)
 
 Prints a PDF double-sided on a printer without automatic duplex. The app prints the
-odd pages first, asks you to flip the stack, then prints the even pages in reverse.
+odd pages first, asks you to flip the stack, then prints the even pages.
 
 ## Requirements
 - Windows 10 (19041) or Windows 11
-- .NET 8 SDK (Visual Studio 2022 17.8+ or `dotnet` CLI)
+- .NET 10 SDK or newer (Visual Studio 2026 or `dotnet` CLI)
 - No Adobe software needed. PDFs are rendered with the built-in Windows PDF engine.
 
 ## Build and run
@@ -22,28 +22,33 @@ odd pages first, asks you to flip the stack, then prints the even pages in rever
 1. **Browse** and choose a PDF. The page count is detected automatically.
 2. Choose **English** or **Arabic**. Arabic turns on "Reverse page order".
 3. Check the printer, paper, copies, and **Pages to print** (lower it to correct the count).
-4. Click **Test print (pages 1-2)** first to confirm the orientation of the back side.
+4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages.
    - Flip and reload the stack, then click **Continue (stack flipped)**.
-   - Pass 2 prints the even pages in reverse.
-6. **Pause/Unpause** and **Stop** work at any time. Stopping saves progress.
-   On the next Start, the app offers to resume.
+   - Pass 2 prints the even pages (in reverse for English).
+6. **Pause/Unpause** and **Stop** are meant to work at any time, but may not respond while a
+   pass is printing; use the Windows print queue or the printer to cancel then.
+   After pass 1 has finished, a stopped job can be resumed on the next Start.
 
 ## Files
 | File | Purpose |
 |---|---|
 | `MainForm.cs` | Window, job flow, pause/stop, flip confirmation, logging |
 | `PdfPageRenderer.cs` | Opens PDFs, counts pages, renders pages (Windows.Data.Pdf) |
-| `DuplexPlan.cs` | Page sequences for each pass, and saved job state |
+| `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
+| `PreviewForm.cs` | Sheet-by-sheet preview window |
 | `Program.cs` | Entry point |
 
 ## Notes and limits
-- **Arabic order is a hypothesis to verify.** The app reverses both passes when Arabic is
-  chosen. Run the test print and adjust the "Reverse page order" checkbox until the
-  back sides line up. The checkbox is per job, so you can flip it without rebuilding.
-- **Flip direction** is assumed to be long edge. The app does not detect the printer's
-  tray orientation; the test print shows whether the loaded stack is correct.
+- **Odd page counts.** In English, pass 2 starts with a blank side for the last sheet, so
+  reload the whole stack. In Arabic, the last sheet is not needed in pass 2 and stays in
+  the tray.
+- **Page size.** Pages print at their real size, centred, and shrink only if larger than
+  the paper. Content very close to the paper edge may be cut off by the printer.
+- **Check your printer once** with a short document of 5 pages (3 sheets). The preview
+  assumes the sheet printed last is fed first in pass 2, and cannot show whether the back
+  side comes out upside down. The flip is assumed to be on the long edge.
 - **Pausing** stops at the next page boundary.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
 - The UI is English only. Arabic text in the UI is not included.
