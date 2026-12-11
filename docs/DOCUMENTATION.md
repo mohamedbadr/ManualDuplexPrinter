@@ -6,8 +6,9 @@ changes. End-user instructions are in the
 [README](../src/ManualDuplexPrinter/README.md).
 
 **Status (2026-12-11):** the solution builds with no warnings or errors. Full 5-page jobs
-(Arabic and English) have run to completion with Microsoft Print to PDF. Physical printing,
-Pause, Stop and resume have not been verified.
+(Arabic and English) have run to completion with Microsoft Print to PDF, and reset, remembered
+choices and cancelling the save prompt have been checked. Physical printing and completing a
+resumed job have not been verified.
 
 ---
 
@@ -32,7 +33,8 @@ hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings
 - Print pass 2 (even pages, reversed).
 - Preview the finished sheets before printing.
 - Show clear status: what is happening and which settings are applied.
-- Allow Pause, Unpause, and Stop at any time.
+- Reset the window to its startup state. (Pause and Stop were removed, see below.)
+- Remember the last language and printer. Arabic is the default.
 
 **Language:** the user communicates in Arabic and English. The **UI is English only** for now.
 The Arabic language choice affects **page order only**. The user confirmed this choice.
@@ -45,6 +47,13 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 - "interface should be informative and tell me what is going on and what settings are applied"
 - "option for me to interfere and stop the process at any time"
 
+**Later changes requested by the user (2026-12-11), which override the above:**
+
+- "make Arabic the default choice"
+- "remove the pause and stop buttons"
+- "add button to reset everything make the application as if it started now"
+- "rememebr the last choices for (Language, Printer) and load them when the application start"
+
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
 | Topic | Decision |
@@ -56,7 +65,7 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 | Flip edge | Long edge (book style) |
 | Arabic back-side order | Unknown; to be confirmed on paper |
 | Checking before printing | Preview window; the 2-page test print button was removed at the user's request (2026-12-11) |
-| Stop/resume | Save progress and offer resume |
+| Stop/resume | No Pause or Stop buttons (removed 2026-12-11); save progress and offer resume |
 | Paper / copies | A4, 1 copy by default; selectable in UI |
 
 ---
@@ -74,7 +83,9 @@ The Arabic language choice affects **page order only**. The user confirmed this 
     ├── Program.cs                   # [STAThread] Main -> ApplicationConfiguration.Initialize(); Application.Run(new MainForm())
     ├── MainForm.cs                  # The whole UI (built in code, no .Designer.cs) and the job orchestration
     ├── PdfPageRenderer.cs           # Windows.Data.Pdf wrapper: open PDF, page count, render page to Bitmap
+    ├── app.ico                      # Exe and window icon (16 to 256 px)
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
+    ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     └── README.md                    # User-facing build and usage notes
 ```
@@ -116,14 +127,11 @@ PDF engine.
 - `RenderPage` is **synchronous** from the caller's point of view. It calls
   `Task.Run(...).GetAwaiter().GetResult()`. It is called from inside `PrintPage`, which runs on
   the UI thread. This is safe because the render task does not need the UI thread.
-- `PrintDocument.Print()` is **blocking**. The only message pumping during a pass is
-  `Application.DoEvents()` inside the pause loop in `WaitWhilePaused`, which runs only when
-  `_paused` is already true (see issue A in section 7).
+- `PrintDocument.Print()` is **blocking**: the main window does not respond during a pass.
+  Cancelling is possible from the Windows "Printing" box, which runs on its own thread.
   Do not run `Print()` on a background thread without also marshalling UI updates.
-- The flip prompt uses a `TaskCompletionSource<bool>` (`_flipGate`). The Continue button sets it.
-  Stop cancels it through `CancellationToken` registration.
-- Cancellation uses one `CancellationTokenSource` (`_cts`) per job. It is created in
-  `RunJobAsync` and disposed in `finally`.
+- The flip prompt uses a `TaskCompletionSource<bool>` (`_flipGate`), which is non-null only
+  while waiting. Continue completes it; Reset cancels it, then awaits `_job` before resetting.
 
 ### 3.2 State machine for a job (`RunJobAsync`)
 
@@ -141,18 +149,17 @@ start
   v
 clear state file -> "Job complete"
 
-Stop -> OperationCanceledException -> "Stopped" (completed passes stay saved)
+Print cancelled, or Reset at the flip -> OperationCanceledException -> completed passes stay saved
 Any other exception -> "Error: ..." in status and log
 ```
 
 Resume semantics: the state file records only **pass-level** completion and is first written
-when pass 1 finishes. Stopping during pass 1 saves nothing, so the next Start is a fresh job
-and offers no resume, although the status and log still say progress is saved. Stopping at
-the flip prompt or during pass 2 resumes at the flip prompt. Page-level resume is listed as
+when pass 1 finishes. Cancelling during pass 1 saves nothing, so the next Start is a fresh job.
+Reset or close at the flip prompt, or cancelling during pass 2, resumes at the flip prompt. Page-level resume is listed as
 a possible enhancement in section 8.
 
 An older state file is not removed when a new job starts. If the user answers "No" (start
-over) or runs a different job, then stops during pass 1, the older state remains and can
+over) or runs a different job, then cancels during pass 1, the older state remains and can
 still be offered for its own file and settings.
 
 ---
@@ -236,7 +243,7 @@ match, and the order flag matches.
 |---|---|---|
 | `_fileBox` | TextBox (read-only) | Shows the chosen PDF path |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
-| `_englishRadio` / `_arabicRadio` | RadioButton | Language choice. Arabic sets `_reverseCheck` |
+| `_englishRadio` / `_arabicRadio` | RadioButton | Language choice (Arabic by default). Arabic sets `_reverseCheck` |
 | `_reverseCheck` | CheckBox | "Reverse page order". Drives `DuplexPlan.Build` |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
 | `_paperCombo` | ComboBox (DisplayMember = `PaperName`) | Paper sizes for the selected printer; A4 preferred |
@@ -246,9 +253,8 @@ match, and the order flag matches.
 | `_summaryLabel` | Label | Current settings and a preview of both passes |
 | `_previewButton` | Button | Opens `PreviewForm` for the current settings |
 | `_startButton` | Button | Full job (confirm, resume check, run) |
-| `_pauseButton` | Button | Toggles `_paused` (text: Pause/Unpause) |
 | `_continueButton` | Button | Completes `_flipGate` |
-| `_stopButton` | Button | Cancels `_cts` and `_flipGate` |
+| `_resetButton` | Button | `ResetToStartup()`; also abandons a job waiting at the flip |
 | `_stepLabel` | Label (bold) | Current step, shown as the status line |
 | `_progress` | ProgressBar | Pages printed in the current pass |
 | `_log` | TextBox (multiline, read-only) | Timestamped log |
@@ -260,7 +266,11 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 
 - Language changes update `_reverseCheck`, then call `UpdateSummary()`.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
-- `FormClosing` asks for confirmation if a job is running, then stops it.
+- `FormClosing` asks for confirmation if the app is waiting at the flip prompt.
+- Language and printer changes call `RememberChoices()`, which writes `AppSettings` to
+  `%LOCALAPPDATA%\ManualDuplexPrinter\settings.json`. Nothing is written while `_starting`.
+- `ResetToStartup()` runs at launch and on Reset, so both give the same state. It reloads the
+  remembered choices and does not delete the saved job.
 
 ### 6.3 Job entry points
 
@@ -276,14 +286,13 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 - Sets `PrinterSettings.PrinterName`, `Copies`, `Duplex = Simplex`, and
   `DefaultPageSettings.PaperSize`.
 - `PrintPage` handler, once per page:
-  1. Cancel check. Then `WaitWhilePaused` (DoEvents loop). Then cancel check again.
-  2. Updates the status line.
-  3. For a blank entry, draws an invisible pixel so the driver still feeds the sheet.
-  4. Otherwise renders the page at `PrintDpi` and draws it where `PageLayout.Place` says,
+  1. Updates the status line.
+  2. For a blank entry, draws an invisible pixel so the driver still feeds the sheet.
+  3. Otherwise renders the page at `PrintDpi` and draws it where `PageLayout.Place` says,
      corrected for the printer's hard margins.
-  5. Advances the index, updates the progress bar, sets `HasMorePages`.
-- After `Print()`, `token.ThrowIfCancellationRequested()` turns a cancelled print into the
-  stop path. A cancelled print does **not** mark the pass as done.
+  4. Advances the index, updates the progress bar, sets `HasMorePages`.
+- After `Print()`, fewer pages drawn than requested means it was cancelled, which raises
+  `OperationCanceledException`. A cancelled print does **not** mark the pass as done.
 
 ### 6.5 Flip prompt (`WaitForFlipAsync`)
 
@@ -299,31 +308,19 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 - `UpdateSummary()`: rebuilds the settings and plan preview.
 - `Describe(list)`: shows up to 12 page numbers, then "... (N pages)".
 - `SetRunning(bool)`: enables and disables controls during a job. Start, Preview, Browse,
-  printer, paper, copies, pages, language, and reverse are disabled while running.
-  Pause and Stop are enabled.
+  printer, paper, copies, pages, language, reverse, and Reset are disabled while running.
+  `WaitForFlipAsync` enables Continue and Reset.
 
 ---
 
 ## 7. Known issues and limitations
 
-### 7.1 Likely defects
-
-Found by reading the code. Neither has been reproduced at runtime.
-
-| ID | Issue | Impact | Suggested fix |
-|---|---|---|---|
-| A | No messages are processed during a pass unless already paused | Pause, Stop and window close probably do not respond until the pass ends, which breaks the "stop at any time" requirement | Print on a dedicated thread and marshal UI updates |
-| B | Stopping during pass 1 writes no state file | No resume is offered; the "Progress saved" message is wrong | Save state when the job starts, or correct the message |
-
-### 7.2 Limitations
-
 | # | Gap | Impact | Suggested fix |
 |---|---|---|---|
 | 1 | Nothing printed on paper yet | Feed order, back-side orientation and the blank side are unconfirmed (some drivers skip blank pages) | Print a 5-page document |
 | 2 | Arabic order is a hypothesis | Back sides may be misaligned for Arabic | Print a 5-page document; edit `DuplexPlan.Build` |
-| 3 | `Print()` blocks the UI thread | Window can feel frozen; only the pause loop pumps messages | Move to `PrintController` with async pages or run on a dedicated STA thread with `Invoke` |
-| 4 | Resume is pass-level only | Stopping during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
-| 5 | Pause is checked only between pages | A page already being rendered finishes first | Acceptable; document if needed |
+| 3 | `Print()` blocks the UI thread | The window does not respond during a pass; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
+| 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
 | 7 | UI is English only | Arabic users see English labels | Add resources and `RightToLeft` for Arabic |
 | 8 | No Word (.docx) support | Not requested | Would require Word automation or a converter |
@@ -360,17 +357,17 @@ Requires the .NET 10 SDK or newer and Windows 10 19041 or newer. The publish com
 single self-contained exe and is optional.
 
 ### Manual test checklist
-1. Start the app. The printer list is populated and the default printer is selected.
+1. Start the app with no `settings.json`. Arabic is selected and the Windows default printer is chosen.
 2. Browse to a 1-page PDF. Page count shows 1. Start should print pass 1 only (no flip prompt).
-3. Browse to a 5-page PDF. Summary shows front `1, 3, 5` and back `blank, 4, 2` in English mode.
+3. Browse to a 5-page PDF and choose English. Summary shows front `1, 3, 5` and back `blank, 4, 2` in English mode.
 4. Switch to Arabic. "Reverse page order" turns on. Summary shows front `5, 3, 1` and back `2, 4`.
 5. Still in Arabic mode, set Pages to print to 3. Summary updates to front `3, 1` and back `2`.
 6. Click Preview. Sheets show 1 / 2, 3 / 4 and 5 / blank. Previous and Next work. Nothing prints.
 7. Run a full job. Pass 1 prints. Flip prompt appears. Continue enables. Pass 2 prints. Log says "Job complete" and the state file is deleted.
-8. Start a job and press Pause during pass 1. Status shows "Paused". Unpause continues. (Expected to fail until issue A is fixed.)
-9. With no saved state, start a job and press Stop during pass 1. Status shows "Stopped". Restart the app and Start the same file. No resume is offered (issue B). (Stop may not respond because of issue A.)
-10. Stop during the flip prompt. Restart. Resume goes straight to the flip prompt, not pass 1.
-11. Close the window during a job. The confirmation appears. No stops the close.
+8. Start a job and click Cancel on the Windows "Printing" box during pass 1. Status says "Cancelled" and no state file is written.
+9. At the flip prompt, click Reset and confirm. The window returns to its startup state. Start the same file: resume is offered and goes straight to the flip prompt.
+10. Choose English and another printer, close and reopen the app. Both are selected again.
+11. Close the window at the flip prompt. The confirmation appears. No stops the close.
 12. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
@@ -379,8 +376,7 @@ single self-contained exe and is optional.
 
 - Keep logic that does not touch UI in `DuplexPlan` or `PdfPageRenderer`. This keeps it testable.
 - Never update controls from a background thread. Use `Invoke` if you add background work.
-- Always check `_cts.IsCancellationRequested` in long loops. Use `ThrowIfCancellationRequested`
-  after `Print()`.
+- After `Print()`, check that every page was drawn before treating the pass as done.
 - Do not mark a pass as done unless it actually completed without cancellation.
 - Save state only at pass boundaries (or at page boundaries if you add page-level resume).
 - Keep the flip prompt blocking (through `_flipGate`), so the user cannot start pass 2 by mistake.

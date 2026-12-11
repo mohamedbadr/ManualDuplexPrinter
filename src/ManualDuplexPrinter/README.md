@@ -20,21 +20,24 @@ odd pages first, asks you to flip the stack, then prints the even pages.
 
 ## How a job runs
 1. **Browse** and choose a PDF. The page count is detected automatically.
-2. Choose **English** or **Arabic**. Arabic turns on "Reverse page order".
+2. Choose **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
+   The app remembers your language and printer for next time.
 3. Check the printer, paper, copies, and **Pages to print** (lower it to correct the count).
 4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages.
    - Flip and reload the stack, then click **Continue (stack flipped)**.
    - Pass 2 prints the even pages (in reverse for English).
-6. **Pause/Unpause** and **Stop** are meant to work at any time, but may not respond while a
-   pass is printing; use the Windows print queue or the printer to cancel then.
-   After pass 1 has finished, a stopped job can be resumed on the next Start.
+6. **Reset** returns the app to how it was at startup. At the flip step it also abandons the
+   current job; you can resume it by starting the same file again.
+7. To cancel while pages are printing, use **Cancel** on the Windows "Printing" box, the print
+   queue, or the printer.
 
 ## Files
 | File | Purpose |
 |---|---|
-| `MainForm.cs` | Window, job flow, pause/stop, flip confirmation, logging |
+| `MainForm.cs` | Window, job flow, reset, flip confirmation, logging |
+| `AppSettings.cs` | Remembered language and printer |
 | `PdfPageRenderer.cs` | Opens PDFs, counts pages, renders pages (Windows.Data.Pdf) |
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
@@ -49,8 +52,8 @@ odd pages first, asks you to flip the stack, then prints the even pages.
 - **Check your printer once** with a short document of 5 pages (3 sheets). The preview
   assumes the sheet printed last is fed first in pass 2, and cannot show whether the back
   side comes out upside down. The flip is assumed to be on the long edge.
-- **Pausing** stops at the next page boundary.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
 - The UI is English only. Arabic text in the UI is not included.
 - Page count can only be lowered below the detected total, not raised.
-- Saved progress is stored in `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`.
+- Saved progress (`job-state.json`) and your remembered choices (`settings.json`) are stored in
+  `%LOCALAPPDATA%\ManualDuplexPrinter\`.

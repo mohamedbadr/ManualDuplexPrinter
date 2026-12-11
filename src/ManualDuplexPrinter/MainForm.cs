@@ -6,8 +6,8 @@ namespace ManualDuplexPrinter;
 
 /// <summary>
 /// Main window. Walks through: choose PDF -> confirm page count and settings -> preview ->
-/// print odd pages -> you flip the stack -> print even pages in reverse.
-/// Pause, Stop and resume are available at any time.
+/// print odd pages -> you flip the stack -> print even pages.
+/// Reset returns the window to how it was at startup.
 /// </summary>
 public sealed class MainForm : Form
 {
@@ -17,7 +17,7 @@ public sealed class MainForm : Form
     private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill };
     private readonly Button _browseButton = new() { Text = "Browse...", AutoSize = true };
 
-    private readonly RadioButton _englishRadio = new() { Text = "English", Checked = true, AutoSize = true };
+    private readonly RadioButton _englishRadio = new() { Text = "English", AutoSize = true };
     private readonly RadioButton _arabicRadio = new() { Text = "Arabic (right-to-left)", AutoSize = true };
     private readonly CheckBox _reverseCheck = new() { Text = "Reverse page order (Arabic default; check with Preview)", AutoSize = true };
 
@@ -32,9 +32,8 @@ public sealed class MainForm : Form
 
     private readonly Button _startButton = new() { Text = "Start job", AutoSize = true };
     private readonly Button _previewButton = new() { Text = "Preview", AutoSize = true };
-    private readonly Button _pauseButton = new() { Text = "Pause", AutoSize = true, Enabled = false };
     private readonly Button _continueButton = new() { Text = "Continue (stack flipped)", AutoSize = true, Enabled = false };
-    private readonly Button _stopButton = new() { Text = "Stop", AutoSize = true, Enabled = false };
+    private readonly Button _resetButton = new() { Text = "Reset", AutoSize = true };
 
     private readonly Label _stepLabel = new() { AutoSize = true, Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Text = "Idle" };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill, Height = 22 };
@@ -51,22 +50,51 @@ public sealed class MainForm : Form
     // ---- State ----------------------------------------------------------
     private PdfPageRenderer _renderer;
     private string _pdfPath = "";
-    private CancellationTokenSource _cts;
-    private volatile bool _paused;
-    private TaskCompletionSource<bool> _flipGate;
+    private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
+    private Task _job = Task.CompletedTask;
+    private bool _starting;                          // true while startup values are being applied
 
     public MainForm()
     {
         Text = "Manual Duplex Printer";
+        using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico"))
+            Icon = new Icon(iconStream);
         MinimumSize = new Size(760, 640);
         Size = new Size(860, 760);
         StartPosition = FormStartPosition.CenterScreen;
 
         BuildLayout();
         WireEvents();
-        LoadPrinters();
-        UpdateSummary();
+        ResetToStartup();
+    }
+
+    /// <summary>Puts the window in its startup state. Used at launch and by Reset.</summary>
+    private void ResetToStartup()
+    {
+        _starting = true;
+        var settings = AppSettings.Load();
+
+        _renderer?.Dispose();
+        _renderer = null;
+        _pdfPath = "";
+        _fileBox.Clear();
+
+        _arabicRadio.Checked = settings.Arabic;
+        _englishRadio.Checked = !settings.Arabic;
+        _reverseCheck.Checked = settings.Arabic;
+        LoadPrinters(settings.Printer);
+
+        _copiesUpDown.Value = 1;
+        _pagesUpDown.Value = 1;
+        _pagesUpDown.Maximum = 1;
+        _pageCountLabel.Text = "(open a PDF first)";
+        _progress.Value = 0;
+        SetStep("Idle");
+        _log.Clear();
         Log("Ready. Choose a PDF to begin. The printer's own duplex option is not used; pages are split by this app.");
+
+        _starting = false;
+        UpdateSummary();
     }
 
     // ---- Layout ---------------------------------------------------------
@@ -90,7 +118,7 @@ public sealed class MainForm : Form
 
         var languagePanel = Flow(_englishRadio, _arabicRadio);
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
-        var actionsPanel = Flow(_previewButton, _startButton, _pauseButton, _continueButton, _stopButton);
+        var actionsPanel = Flow(_previewButton, _startButton, _continueButton, _resetButton);
 
         AddRow(root, "PDF file:", filePanel);
         AddRow(root, "Language:", languagePanel);
@@ -132,39 +160,39 @@ public sealed class MainForm : Form
     {
         _browseButton.Click += BrowseButton_Click;
         _englishRadio.CheckedChanged += (_, _) => { if (_englishRadio.Checked) _reverseCheck.Checked = false; UpdateSummary(); };
-        _arabicRadio.CheckedChanged += (_, _) => { if (_arabicRadio.Checked) _reverseCheck.Checked = true; UpdateSummary(); };
+        _arabicRadio.CheckedChanged += (_, _) => { if (_arabicRadio.Checked) _reverseCheck.Checked = true; UpdateSummary(); RememberChoices(); };
         _reverseCheck.CheckedChanged += (_, _) => UpdateSummary();
-        _printerCombo.SelectedIndexChanged += (_, _) => { LoadPaperSizes(); UpdateSummary(); };
+        _printerCombo.SelectedIndexChanged += (_, _) => { LoadPaperSizes(); UpdateSummary(); RememberChoices(); };
         _paperCombo.SelectedIndexChanged += (_, _) => UpdateSummary();
         _copiesUpDown.ValueChanged += (_, _) => UpdateSummary();
         _pagesUpDown.ValueChanged += (_, _) => UpdateSummary();
 
         _startButton.Click += StartButton_Click;
         _previewButton.Click += (_, _) => ShowPreview();
-        _pauseButton.Click += (_, _) => TogglePause();
         _continueButton.Click += (_, _) => _flipGate?.TrySetResult(true);
-        _stopButton.Click += (_, _) => StopJob();
+        _resetButton.Click += ResetButton_Click;
 
         FormClosing += (_, e) =>
         {
-            if (_cts != null && !_cts.IsCancellationRequested)
+            if (_flipGate != null)
             {
-                var answer = MessageBox.Show(this, "A job is running. Stop it and close? Progress is saved.", "Close",
+                var answer = MessageBox.Show(this, "The back sides are not printed yet. Close anyway? You can resume later.", "Close",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (answer != DialogResult.Yes) { e.Cancel = true; return; }
-                StopJob();
+                if (answer != DialogResult.Yes) e.Cancel = true;
             }
         };
     }
 
     // ---- Printers and paper ---------------------------------------------
-    private void LoadPrinters()
+    private void LoadPrinters(string remembered)
     {
+        _printerCombo.Items.Clear();
         foreach (string name in PrinterSettings.InstalledPrinters)
             _printerCombo.Items.Add(name);
 
         string defaultName = new PrinterSettings().PrinterName;
-        int index = _printerCombo.Items.IndexOf(defaultName);
+        int index = remembered == null ? -1 : _printerCombo.Items.IndexOf(remembered);
+        if (index < 0) index = _printerCombo.Items.IndexOf(defaultName);
         _printerCombo.SelectedIndex = index >= 0 ? index : (_printerCombo.Items.Count > 0 ? 0 : -1);
         LoadPaperSizes();
     }
@@ -183,6 +211,26 @@ public sealed class MainForm : Form
         }
         if (selected != null) _paperCombo.SelectedItem = selected;
         else if (_paperCombo.Items.Count > 0) _paperCombo.SelectedIndex = 0;
+    }
+
+    private void RememberChoices()
+    {
+        if (_starting) return;
+        new AppSettings { Arabic = _arabicRadio.Checked, Printer = _printerCombo.SelectedItem as string }.Save();
+    }
+
+    // ---- Reset ----------------------------------------------------------
+    private async void ResetButton_Click(object sender, EventArgs e)
+    {
+        if (_flipGate != null)
+        {
+            var answer = MessageBox.Show(this, "The back sides are not printed yet. Reset anyway? You can resume later.", "Reset",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return;
+            _flipGate?.TrySetCanceled();
+        }
+        await _job;
+        ResetToStartup();
     }
 
     // ---- Opening a PDF --------------------------------------------------
@@ -224,6 +272,7 @@ public sealed class MainForm : Form
         try
         {
             using var preview = new PreviewForm(_renderer, plan, (PaperSize)_paperCombo.SelectedItem);
+            preview.Icon = Icon;
             preview.ShowDialog(this);
         }
         catch (Exception ex)
@@ -266,7 +315,8 @@ public sealed class MainForm : Form
             state = new JobState { FilePath = _pdfPath, TotalPages = total, ArabicOrder = reverse };
         }
 
-        await RunJobAsync(state, plan);
+        _job = RunJobAsync(state, plan);
+        await _job;
     }
 
     private bool ValidateReady()
@@ -287,9 +337,6 @@ public sealed class MainForm : Form
     // ---- The job --------------------------------------------------------
     private async Task RunJobAsync(JobState state, DuplexPlan plan)
     {
-        _cts = new CancellationTokenSource();
-        _paused = false;
-        _pauseButton.Text = "Pause";
         SetRunning(true);
 
         string printer = (string)_printerCombo.SelectedItem;
@@ -331,8 +378,11 @@ public sealed class MainForm : Form
         }
         catch (OperationCanceledException)
         {
-            SetStep("Stopped. Progress is saved; you can resume later.");
-            Log("Stopped by you. Progress saved; a stopped pass is printed again on resume.");
+            string next = state.FrontPassDone
+                ? "Pass 1 is saved; start the same file again to resume."
+                : "Nothing was saved; start again to reprint.";
+            SetStep("Cancelled. " + next);
+            Log("Cancelled. " + next);
         }
         catch (Exception ex)
         {
@@ -342,9 +392,6 @@ public sealed class MainForm : Form
         finally
         {
             SetRunning(false);
-            _cts.Dispose();
-            _cts = null;
-            _flipGate = null;
         }
     }
 
@@ -357,7 +404,6 @@ public sealed class MainForm : Form
             return;
         }
 
-        var token = _cts.Token;
         int index = 0;
         _progress.Maximum = pages.Count;
         _progress.Value = 0;
@@ -371,10 +417,6 @@ public sealed class MainForm : Form
 
         doc.PrintPage += (_, e) =>
         {
-            if (token.IsCancellationRequested) { e.Cancel = true; return; }
-            WaitWhilePaused(token);
-            if (token.IsCancellationRequested) { e.Cancel = true; return; }
-
             int pageNumber = pages[index];
             string what = pageNumber == DuplexPlan.Blank ? "a blank side" : $"page {pageNumber}";
             SetStep($"{passName}: printing {what} ({index + 1} of {pages.Count})");
@@ -401,19 +443,9 @@ public sealed class MainForm : Form
 
         doc.Print();
 
-        token.ThrowIfCancellationRequested();
+        // Cancel on the Windows "Printing" box ends Print() early without an error.
+        if (index < pages.Count) throw new OperationCanceledException();
         Log($"{passName}: sent {pages.Count} page(s) to the printer.");
-    }
-
-    private void WaitWhilePaused(CancellationToken token)
-    {
-        if (!_paused) return;
-        SetStep("Paused. Click Unpause to continue.");
-        while (_paused && !token.IsCancellationRequested)
-        {
-            Application.DoEvents();
-            Thread.Sleep(100);
-        }
     }
 
     private async Task WaitForFlipAsync(string message)
@@ -422,7 +454,7 @@ public sealed class MainForm : Form
         Log("Waiting for you to flip the stack.");
         _flipGate = new TaskCompletionSource<bool>();
         _continueButton.Enabled = true;
-        using var registration = _cts.Token.Register(() => _flipGate.TrySetCanceled());
+        _resetButton.Enabled = true;
         try
         {
             await _flipGate.Task;
@@ -431,23 +463,9 @@ public sealed class MainForm : Form
         finally
         {
             _continueButton.Enabled = false;
+            _resetButton.Enabled = false;
+            _flipGate = null;
         }
-    }
-
-    private void TogglePause()
-    {
-        _paused = !_paused;
-        _pauseButton.Text = _paused ? "Unpause" : "Pause";
-        Log(_paused ? "Paused by you." : "Resumed by you.");
-        if (!_paused) SetStep("Printing...");
-    }
-
-    private void StopJob()
-    {
-        if (_cts == null) return;
-        _paused = false;
-        _cts.Cancel();
-        _flipGate?.TrySetCanceled();
     }
 
     // ---- UI helpers -----------------------------------------------------
@@ -463,8 +481,7 @@ public sealed class MainForm : Form
         _englishRadio.Enabled = !running;
         _arabicRadio.Enabled = !running;
         _reverseCheck.Enabled = !running;
-        _pauseButton.Enabled = running;
-        _stopButton.Enabled = running;
+        _resetButton.Enabled = !running;
         _continueButton.Enabled = false;
         if (!running) _progress.Value = 0;
     }

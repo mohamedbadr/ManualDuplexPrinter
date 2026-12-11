@@ -21,10 +21,10 @@ There are no test projects or lint configuration. Verification is the manual che
 ## Architecture
 
 - `MainForm.cs`: the whole UI (built in code in `BuildLayout()`, no designer file; keep it that way) and the job flow in `RunJobAsync`: front pass, wait for flip (`_flipGate`), back pass.
-- `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The plan assumes the last sheet printed is fed first on pass 2, so English odd counts start pass 2 with `DuplexPlan.Blank`. `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`.
+- `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The plan assumes the last sheet printed is fed first on pass 2, so English odd counts start pass 2 with `DuplexPlan.Blank`. `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`; `AppSettings.cs` keeps the remembered language and printer in `settings.json` beside it.
 - `PdfPageRenderer.cs`: the only code that touches the PDF engine (`Windows.Data.Pdf`). It is why the target framework is `net10.0-windows10.0.19041.0`.
 
-Threading: `PrintDocument.Print()` runs and blocks on the UI thread, including the `PrintPage` handler. `RenderPage` blocks on a `Task.Run` so WinRT async never needs the UI thread. The only message pumping during a pass is `Application.DoEvents()` in `WaitWhilePaused`. If printing moves off the UI thread, all control updates must be marshalled.
+Threading: `PrintDocument.Print()` runs and blocks on the UI thread, including the `PrintPage` handler, so the window is unresponsive during a pass. `RenderPage` blocks on a `Task.Run` so WinRT async never needs the UI thread. There are deliberately no Pause or Stop buttons (the user had them removed). If printing moves off the UI thread, all control updates must be marshalled.
 
 Resume is per pass: state is saved only after a pass completes, and a pass counts as done only if it was not cancelled.
 
@@ -39,8 +39,3 @@ Resume is per pass: state is saved only after a pass completes, and a pass count
 ## Open issues
 
 Nothing has been printed on paper yet: feed order, back-side orientation and the blank side are unconfirmed.
-
-Found by reading the code, not yet reproduced at runtime:
-
-- Pause and Stop clicks are probably not processed while a pass is printing, because `DoEvents()` only runs once `_paused` is already true.
-- Stopping during pass 1 writes no state file, so no resume is offered, although the log says progress is saved.
