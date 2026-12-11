@@ -3,9 +3,17 @@
 Prints a PDF double-sided on a printer without automatic duplex. The app prints the
 odd pages first, asks you to flip the stack, then prints the even pages.
 
-## Requirements
-- Windows 10 (19041) or Windows 11
+## Install
+Run `ManualDuplexPrinter-Setup-<version>.exe`. It works on Windows 10 (version 1607 or later) and
+Windows 11, 64-bit, 32-bit and ARM. Windows 7 and 8 are not supported. Nothing else needs to be installed.
+
+By default it installs for you only, without administrator rights. The setup is not digitally signed, so
+Windows may warn about it: choose **More info > Run anyway**. Uninstall it from **Settings > Apps**; your
+remembered choices and saved job are kept.
+
+## Requirements to build
 - .NET 10 SDK or newer (Visual Studio 2026 or `dotnet` CLI)
+- Inno Setup 6, for the installer only
 - No Adobe software needed. PDFs are rendered with the built-in Windows PDF engine.
 
 ## Build and run
@@ -16,6 +24,10 @@ odd pages first, asks you to flip the stack, then prints the even pages.
 2. Publish a single exe (optional):
    ```
    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+   ```
+3. Build the installer, from the repository root. The setup is written to `artifacts\installer\`, and each build raises the version number:
+   ```
+   pwsh installer\build.ps1
    ```
 
 ## Interface language

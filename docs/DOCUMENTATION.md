@@ -72,6 +72,8 @@ which affects **page order only**.
 - "add option in the menu under settings to toggle the visibility of the log text area"
 - "make it by default invisible and remeber my choice during the app restart"
 - "adjust the form heigh according to the visibility of the logs don't make the height fixed"
+- "create installer package and make this app available to run on all windows versions"
+- "make the version increase automatically"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -97,6 +99,9 @@ which affects **page order only**.
 ├── CLAUDE.md                        # Short guidance for Claude Code
 ├── docs/
 │   └── DOCUMENTATION.md             # This file
+├── installer/
+│   ├── build.ps1                    # Publishes x64, x86 and ARM64, then compiles the setup
+│   └── ManualDuplexPrinter.iss      # Inno Setup 6 script
 └── src/ManualDuplexPrinter/
     ├── ManualDuplexPrinter.csproj   # net10.0-windows10.0.19041.0, WinForms, Nullable disabled, ImplicitUsings enabled
     ├── Program.cs                   # [STAThread] Main -> ApplicationConfiguration.Initialize(); Application.Run(new MainForm())
@@ -456,8 +461,28 @@ dotnet build Printer.slnx
 dotnet run --project src/ManualDuplexPrinter
 dotnet publish src/ManualDuplexPrinter -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
-Requires the .NET 10 SDK or newer and Windows 10 19041 or newer. The publish command produces a
-single self-contained exe and is optional.
+Building requires the .NET 10 SDK or newer. The publish command produces a single self-contained
+exe and is optional.
+
+### Installer
+```
+pwsh installer\build.ps1
+```
+Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
+`artifacts\installer\ManualDuplexPrinter-Setup-<version>.exe`, with the next version number (see below).
+
+- Each run raises the last number of `Version` in the csproj, after the setup is built; commit that
+  change. `-SameVersion` rebuilds without raising it. `dotnet build` and `dotnet run` never change it.
+- One setup holds self-contained x64, x86 and ARM64 builds and installs the matching one, so the
+  target needs no .NET runtime.
+- Supported: Windows 10 1607 (build 14393) and later, and Windows 11. This is set twice, as
+  `SupportedOSPlatformVersion` in the csproj and `MinVersion` in the `.iss`; keep them equal.
+  Windows 7, 8 and 8.1 would need another .NET version and PDF engine.
+- Installs per user without administrator rights; all users can be chosen. Setup texts are in
+  English or Arabic. Uninstalling keeps `%LOCALAPPDATA%\ManualDuplexPrinter\`.
+- The setup and exe are not code-signed, so SmartScreen may warn.
+- Checked on Windows 11 x64 only: silent per-user install, launch, uninstall, and launch of the x86
+  build. Windows 10, 32-bit Windows and ARM64 are untested.
 
 ### Manual test checklist
 1. Start the app with no `settings.json`. Arabic is selected and the Windows default printer is chosen.
@@ -504,7 +529,8 @@ single self-contained exe and is optional.
 | Any on-screen text | `Strings.cs` (both languages) |
 | Colours and button style | `Theme.cs` |
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |
-| App version | `Version` in the csproj |
+| App version | Raised by `installer/build.ps1`; edit `Version` in the csproj to change the major or minor number |
+| Installer | `installer/ManualDuplexPrinter.iss` |
 | Printer status wording | `Strings.cs`; which flags are read is in `PrintQueue` |
 | Default paper | `MainForm.LoadPaperSizes` (currently A4) |
 | State file location | `JobState` static fields |
@@ -520,4 +546,3 @@ single self-contained exe and is optional.
 - Does the HP 150nw need the paper loaded with the printed side up or down for the back pass? (Print 5 pages.)
 - Does the printer feed the last printed sheet first on pass 2, as the plan assumes? (Print 5 pages.)
 - Should the app support short-edge flip?
-- Should the app be packaged as a single exe?

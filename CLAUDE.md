@@ -14,6 +14,7 @@ Run from the repository root.
 dotnet build Printer.slnx
 dotnet run --project src/ManualDuplexPrinter
 dotnet publish src/ManualDuplexPrinter -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+pwsh installer/build.ps1   # setup exe in artifacts/installer/; needs Inno Setup 6
 ```
 
 There are no test projects or lint configuration. Verification is the manual checklist in documentation section 9. Running a job sends real pages to the selected printer (Preview does not); the default printer is a physical one, so select Microsoft Print to PDF when trying a job.

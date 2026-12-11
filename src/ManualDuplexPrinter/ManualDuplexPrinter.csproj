@@ -4,7 +4,8 @@
     <OutputType>WinExe</OutputType>
     <!-- Windows.Data.Pdf (built-in PDF renderer) needs the Windows 10 SDK TFM -->
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Oldest Windows the app runs on: Windows 10 1607. Also set as MinVersion in the installer. -->
+    <SupportedOSPlatformVersion>10.0.14393.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -13,7 +14,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.2</Version>
     <Product>Manual Duplex Printer</Product>
     <Company>Mohamed Badr</Company>
     <Copyright>© 2026 Mohamed Badr</Copyright>
