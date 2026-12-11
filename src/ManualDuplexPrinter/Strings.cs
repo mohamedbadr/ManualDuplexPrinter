@@ -15,18 +15,14 @@ public static class Strings
 
     // ---- Main window -----------------------------------------------------
     public static string AppTitle => L("Manual Duplex Printer", "الطباعة اليدوية على الوجهين");
-    public static string InterfaceLabel => L("Interface:", "لغة الواجهة:");
+    public static string SettingsMenu => L("&Settings", "الإعدادات");
+    public static string InterfaceMenu => L("&Interface language", "لغة الواجهة");
     public static string PdfFileLabel => L("PDF file:", "ملف PDF:");
     public static string DocumentLanguageLabel => L("Document language:", "لغة المستند:");
     public static string PageOrderLabel => L("Page order:", "ترتيب الصفحات:");
     public static string PrinterLabel => L("Printer:", "الطابعة:");
     public static string PaperSizeLabel => L("Paper size:", "حجم الورق:");
-    public static string CopiesLabel => L("Copies per side:", "النسخ لكل وجه:");
     public static string PagesLabel => L("Pages to print:", "عدد الصفحات:");
-    public static string SettingsLabel => L("Current settings:", "الإعدادات الحالية:");
-    public static string ActionsLabel => L("Actions:", "الإجراءات:");
-    public static string StatusLabel => L("Status:", "الحالة:");
-    public static string ProgressLabel => L("Progress:", "التقدم:");
 
     public static string Browse => L("Browse...", "استعراض...");
     public static string English => L("English", "الإنجليزية");
@@ -46,12 +42,12 @@ public static class Strings
     public static string PagesDetected(int count) => L($"detected {count} page(s). Lower this if you want fewer.",
         $"عدد صفحات الملف: {count}. قلّل العدد إن أردت طباعة أقل.");
 
-    public static string Summary(string printer, string paper, int copies, bool reversed, int total, string front, string back) => L(
-        $"Printer: {printer}   |   Paper: {paper}   |   Copies per side: {copies}   |   Order: {Order(reversed)}\n" +
+    public static string Summary(string printer, string paper, bool reversed, int total, string front, string back) => L(
+        $"Printer: {printer}   |   Paper: {paper}   |   Order: {Order(reversed)}\n" +
         $"Flip: long edge (manual)   |   Pages: {total}\n" +
         $"Pass 1 (front): {front}\n" +
         $"Pass 2 (back):  {back}",
-        $"الطابعة: {printer}   |   الورق: {paper}   |   النسخ لكل وجه: {copies}   |   الترتيب: {Order(reversed)}\n" +
+        $"الطابعة: {printer}   |   الورق: {paper}   |   الترتيب: {Order(reversed)}\n" +
         $"القلب: على الحافة الطويلة (يدوي)   |   الصفحات: {total}\n" +
         $"المرحلة 1 (الوجه): {front}\n" +
         $"المرحلة 2 (الظهر): {back}");
@@ -135,9 +131,9 @@ public static class Strings
     public static string FrontPass => L("Pass 1 (front)", "المرحلة 1 (الوجه)");
     public static string BackPass => L("Pass 2 (back)", "المرحلة 2 (الظهر)");
 
-    public static string JobStarted(int total, string printer, string paper, int copies, bool reversed) => L(
-        $"Job started: {total} page(s), printer '{printer}', paper {paper}, {copies} copy(ies) per side, order {Order(reversed)}.",
-        $"بدأت الطباعة: الصفحات {total}، الطابعة «{printer}»، الورق {paper}، النسخ لكل وجه {copies}، الترتيب {Order(reversed)}.");
+    public static string JobStarted(int total, string printer, string paper, bool reversed) => L(
+        $"Job started: {total} page(s), printer '{printer}', paper {paper}, order {Order(reversed)}.",
+        $"بدأت الطباعة: الصفحات {total}، الطابعة «{printer}»، الورق {paper}، الترتيب {Order(reversed)}.");
     public static string FrontPassStart(string pages) => L($"Pass 1 of 2: front sides. Pages: {pages}",
         $"المرحلة 1 من 2: وجوه الأوراق. الصفحات: {pages}");
     public static string BackPassStart(string pages) => L($"Pass 2 of 2: back sides. Pages: {pages}",
@@ -209,6 +205,20 @@ public static class Strings
     public static string Printing => L("printing", "جارٍ الطباعة");
     public static string Preparing => L("preparing", "جارٍ التحضير");
     public static string Queued => L("waiting in the queue", "في قائمة الانتظار");
+
+    // ---- About window ----------------------------------------------------
+    public static string AboutMenu => L("&About", "حول البرنامج");
+    public static string AboutTitle => L("About", "حول البرنامج");
+    public static string Version(string version) => L($"Version {version}", $"الإصدار {version}");
+    public static string AboutDescription => L(
+        "Prints a PDF on both sides on printers without automatic duplex: the front sides first, then you flip the stack for the back sides.",
+        "يطبع ملف PDF على الوجهين في الطابعات التي لا تدعم ذلك تلقائياً: الوجوه أولاً، ثم تقلب الورق لطباعة الظهور.");
+    public static string FeatureLanguages => L("Arabic and English documents", "مستندات عربية وإنجليزية");
+    public static string FeaturePreview => L("Preview every sheet before printing", "معاينة كل ورقة قبل الطباعة");
+    public static string FeaturePrinters => L("Works with any installed printer", "يعمل مع أي طابعة مثبتة");
+    public static string DevelopedBy => L("Developed by", "تطوير");
+    public static string EmailCopied => L("No mail program was found. The email address has been copied.",
+        "لا يوجد برنامج بريد. تم نسخ عنوان البريد الإلكتروني.");
 
     // ---- Preview window --------------------------------------------------
     public static string PreviewNote => L(

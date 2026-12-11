@@ -15,12 +15,24 @@ public sealed class MainForm : Form
 
     // ---- Controls -------------------------------------------------------
     // A path reads left to right in either interface language.
-    private readonly TextBox _fileBox = new() { ReadOnly = true, Dock = DockStyle.Fill, RightToLeft = RightToLeft.No };
+    private readonly TextBox _fileBox = new()
+    {
+        ReadOnly = true,
+        TabStop = false,   // otherwise it takes the first focus and shows the path highlighted
+        Anchor = AnchorStyles.Left | AnchorStyles.Right,
+        RightToLeft = RightToLeft.No,
+        BackColor = Theme.Surface,
+        BorderStyle = BorderStyle.FixedSingle,
+    };
+    private readonly ToolStripMenuItem _settingsMenu = new();
+    private readonly ToolStripMenuItem _interfaceMenu = new();
+    private readonly ToolStripMenuItem _aboutItem = new();
     // Each language is listed under its own name, so it can be found from the other one.
-    private readonly ComboBox _interfaceCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Items = { "English", "العربية" } };
+    private readonly ToolStripMenuItem _englishInterfaceItem = new("English");
+    private readonly ToolStripMenuItem _arabicInterfaceItem = new("العربية");
     private readonly List<(Label Label, Func<string> Text)> _rowLabels = new();
-    private readonly Button _browseButton = new() { AutoSize = true };
-    private readonly Label _dropZone = new() { Dock = DockStyle.Fill, Height = 56, TextAlign = ContentAlignment.MiddleCenter };
+    private readonly Button _browseButton = new();
+    private readonly Label _dropZone = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
 
     private readonly RadioButton _englishRadio = new() { AutoSize = true };
     private readonly RadioButton _arabicRadio = new() { AutoSize = true };
@@ -28,20 +40,21 @@ public sealed class MainForm : Form
 
     private readonly ComboBox _printerCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _paperCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DisplayMember = "PaperName" };
-    private readonly NumericUpDown _copiesUpDown = new() { Minimum = 1, Maximum = 99, Value = 1, Width = 80 };
 
     private readonly NumericUpDown _pagesUpDown = new() { Minimum = 1, Maximum = 1, Value = 1, Width = 90 };
-    private readonly Label _pageCountLabel = new() { AutoSize = true, Padding = new Padding(8, 6, 0, 0) };
+    private readonly Label _pageCountLabel = new() { AutoSize = true, ForeColor = Theme.Muted, Anchor = AnchorStyles.Left };
 
-    private readonly Label _summaryLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0) };
+    private readonly Label _summaryLabel = new() { AutoSize = true };
 
-    private readonly Button _startButton = new() { AutoSize = true };
-    private readonly Button _previewButton = new() { AutoSize = true };
-    private readonly Button _continueButton = new() { AutoSize = true, Enabled = false };
-    private readonly Button _resetButton = new() { AutoSize = true };
+    private readonly Button _startButton = new();
+    private readonly Button _previewButton = new();
+    private readonly Button _continueButton = new() { Enabled = false };
+    private readonly Button _resetButton = new();
 
-    private readonly Label _stepLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0), Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold) };
-    private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill, Height = 22 };
+    private readonly Label _stepLabel = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f) };
+    private readonly ProgressLine _progress = new() { Dock = DockStyle.Fill };
+    private readonly Label _titleLabel = new() { AutoSize = true, ForeColor = Color.White, BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 17f) };
+    private readonly Label _versionLabel = new() { AutoSize = true, ForeColor = Theme.AccentSoft, BackColor = Color.Transparent };
 
     private readonly TextBox _log = new()
     {
@@ -49,6 +62,9 @@ public sealed class MainForm : Form
         ReadOnly = true,
         ScrollBars = ScrollBars.Vertical,
         Dock = DockStyle.Fill,
+        BorderStyle = BorderStyle.None,
+        BackColor = Theme.Surface,
+        ForeColor = Theme.Muted,
     };
 
     private readonly Font _englishLogFont = new("Consolas", 9f);
@@ -66,8 +82,11 @@ public sealed class MainForm : Form
     {
         using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico"))
             Icon = new Icon(iconStream);
-        MinimumSize = new Size(760, 640);
-        Size = new Size(860, 760);
+        Font = new Font("Segoe UI", 10f);
+        BackColor = Color.White;
+        ForeColor = Theme.Ink;
+        MinimumSize = new Size(Px(760), Px(680));
+        Size = new Size(Px(880), Math.Min(Px(880), Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;   // child controls pass drops up to the window
 
@@ -82,7 +101,6 @@ public sealed class MainForm : Form
         _starting = true;
         var settings = AppSettings.Load();
         Strings.Arabic = settings.ArabicInterface;
-        _interfaceCombo.SelectedIndex = settings.ArabicInterface ? 1 : 0;
 
         _renderer?.Dispose();
         _renderer = null;
@@ -94,7 +112,6 @@ public sealed class MainForm : Form
         _reverseCheck.Checked = settings.Arabic;
         LoadPrinters(settings.Printer);
 
-        _copiesUpDown.Value = 1;
         _pagesUpDown.Value = 1;
         _pagesUpDown.Maximum = 1;
         _progress.Value = 0;
@@ -114,10 +131,16 @@ public sealed class MainForm : Form
         SuspendLayout();
         RightToLeft = arabic ? RightToLeft.Yes : RightToLeft.No;
         RightToLeftLayout = arabic;
-        _progress.RightToLeftLayout = arabic;
         _log.Font = arabic ? _arabicLogFont : _englishLogFont;
 
         Text = Strings.AppTitle;
+        _titleLabel.Text = Strings.AppTitle;
+        _versionLabel.Text = Strings.Version(typeof(MainForm).Assembly.GetName().Version.ToString(3));
+        _settingsMenu.Text = Strings.SettingsMenu;
+        _interfaceMenu.Text = Strings.InterfaceMenu;
+        _aboutItem.Text = Strings.AboutMenu;
+        _englishInterfaceItem.Checked = !arabic;
+        _arabicInterfaceItem.Checked = arabic;
         foreach (var (label, text) in _rowLabels) label.Text = text();
         _browseButton.Text = Strings.Browse;
         _englishRadio.Text = Strings.English;
@@ -137,19 +160,33 @@ public sealed class MainForm : Form
     }
 
     // ---- Layout ---------------------------------------------------------
+    private int Px(int value) => LogicalToDeviceUnits(value);
+
     private void BuildLayout()
     {
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            Padding = new Padding(12),
-            AutoSize = false,
+            Padding = new Padding(Px(24), Px(12), Px(24), Px(12)),
+            AutoScroll = true,   // for windows too short to show everything
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        var filePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
+        Theme.Secondary(_browseButton);
+        Theme.Secondary(_previewButton);
+        Theme.Primary(_startButton);
+        Theme.Primary(_continueButton);
+        Theme.Secondary(_resetButton);
+        foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton })
+        {
+            button.AutoSize = true;
+            button.MinimumSize = new Size(Px(108), Px(36));
+            button.Padding = new Padding(Px(10), 0, Px(10), 0);
+        }
+
+        var filePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
         filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         filePanel.Controls.Add(_fileBox, 0, 0);
@@ -157,41 +194,133 @@ public sealed class MainForm : Form
 
         var languagePanel = Flow(_englishRadio, _arabicRadio);
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
-        var actionsPanel = Flow(_previewButton, _startButton, _continueButton, _resetButton);
 
-        AddRow(root, () => Strings.InterfaceLabel, _interfaceCombo);
         AddRow(root, () => Strings.PdfFileLabel, filePanel);
-        AddRow(root, () => "", _dropZone);
+        _dropZone.Height = Px(52);
+        _dropZone.Margin = new Padding(Px(3), Px(4), Px(3), Px(8));
+        AddWide(root, _dropZone);
         AddRow(root, () => Strings.DocumentLanguageLabel, languagePanel);
         AddRow(root, () => Strings.PageOrderLabel, _reverseCheck);
         AddRow(root, () => Strings.PrinterLabel, _printerCombo);
         AddRow(root, () => Strings.PaperSizeLabel, _paperCombo);
-        AddRow(root, () => Strings.CopiesLabel, _copiesUpDown);
         AddRow(root, () => Strings.PagesLabel, pagesPanel);
-        AddRow(root, () => Strings.SettingsLabel, _summaryLabel);
-        AddRow(root, () => Strings.ActionsLabel, actionsPanel);
-        AddRow(root, () => Strings.StatusLabel, _stepLabel);
-        AddRow(root, () => Strings.ProgressLabel, _progress);
+
+        // What is about to happen, set apart from the choices above it.
+        var summary = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            BackColor = Theme.Surface,
+            Padding = new Padding(Px(14), Px(10), Px(14), Px(10)),
+            Margin = new Padding(Px(3), Px(8), Px(3), Px(8)),
+        };
+        summary.Controls.Add(_summaryLabel);
+        _summaryLabel.Location = new Point(summary.Padding.Left, summary.Padding.Top);
+        AddWide(root, summary);
+
+        // The job's actions together; Reset apart at the far end.
+        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var jobButtons = Flow(_previewButton, _startButton, _continueButton);
+        jobButtons.Margin = Padding.Empty;
+        actions.Controls.Add(jobButtons, 0, 0);
+        actions.Controls.Add(_resetButton, 1, 0);
+        AddWide(root, actions);
+
+        _stepLabel.Margin = new Padding(Px(3), Px(8), Px(3), Px(6));
+        AddWide(root, _stepLabel);
+        _progress.Height = Px(6);
+        _progress.Margin = new Padding(Px(3), 0, Px(3), Px(8));
+        AddWide(root, _progress);
+
+        root.Layout += (_, _) =>
+        {
+            // Long lines wrap at the window's width instead of running off it.
+            int width = Math.Max(Px(200), root.ClientSize.Width - root.Padding.Horizontal - Px(34));
+            if (_summaryLabel.MaximumSize.Width != width)
+            {
+                _summaryLabel.MaximumSize = new Size(width, 0);
+                _stepLabel.MaximumSize = new Size(width, 0);
+            }
+
+            // The stretching log row hides the real height from AutoScroll, so state it.
+            int[] rows = root.GetRowHeights();
+            int needed = rows.Take(rows.Length - 1).Sum() + Px(100) + root.Padding.Vertical;
+            if (root.AutoScrollMinSize.Height != needed) root.AutoScrollMinSize = new Size(0, needed);
+        };
 
         // Log fills the remaining height on the last row.
+        var logFrame = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Disabled, Padding = new Padding(1), MinimumSize = new Size(0, Px(100)) };
+        var logPad = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Padding = new Padding(Px(8)) };
+        logPad.Controls.Add(_log);
+        logFrame.Controls.Add(logPad);
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowCount++;
-        root.Controls.Add(_log, 0, root.RowCount - 1);
-        root.SetColumnSpan(_log, 2);
+        root.Controls.Add(logFrame, 0, root.RowCount - 1);
+        root.SetColumnSpan(logFrame, 2);
 
+        _interfaceMenu.DropDownItems.AddRange(new ToolStripItem[] { _englishInterfaceItem, _arabicInterfaceItem });
+        _settingsMenu.DropDownItems.Add(_interfaceMenu);
+        var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
+        menu.Items.Add(_settingsMenu);
+        menu.Items.Add(_aboutItem);
+
+        // Docked controls are placed last-added first: menu, then header, then the rest.
         Controls.Add(root);
+        Controls.Add(Header());
+        Controls.Add(menu);
+        MainMenuStrip = menu;
     }
 
-    private static FlowLayoutPanel Flow(params Control[] controls)
+    /// <summary>The coloured band with the icon, name and version, as on the About window.</summary>
+    private Control Header()
     {
-        var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = Px(72),
+            ColumnCount = 2,
+            RowCount = 2,
+            Padding = new Padding(Px(24), Px(8), Px(24), Px(8)),
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        header.Paint += (_, e) => Theme.PaintHeader(header, e);
+        header.Resize += (_, _) => header.Invalidate(true);
+
+        var picture = new PictureBox
+        {
+            Size = new Size(Px(54), Px(54)),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, Px(8), 0),
+        };
+        using (var stream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico"))
+        using (var icon = new Icon(stream, 256, 256))
+            picture.Image = icon.ToBitmap();
+        header.Controls.Add(picture, 0, 0);
+        header.SetRowSpan(picture, 2);
+
+        _titleLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+        _versionLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        header.Controls.Add(_titleLabel, 1, 0);
+        header.Controls.Add(_versionLabel, 1, 1);
+        return header;
+    }
+
+    private FlowLayoutPanel Flow(params Control[] controls)
+    {
+        var panel = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Left, WrapContents = false, Margin = Padding.Empty };
         panel.Controls.AddRange(controls);
         return panel;
     }
 
     private void AddRow(TableLayoutPanel table, Func<string> text, Control content)
     {
-        var label = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(0, 6, 8, 0) };
+        var label = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Muted, Margin = new Padding(0, Px(6), Px(16), Px(6)) };
         _rowLabels.Add((label, text));
         table.RowCount++;
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -199,15 +328,20 @@ public sealed class MainForm : Form
         table.Controls.Add(content, 1, table.RowCount - 1);
     }
 
+    /// <summary>A row that spans both columns.</summary>
+    private static void AddWide(TableLayoutPanel table, Control content)
+    {
+        table.RowCount++;
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(content, 0, table.RowCount - 1);
+        table.SetColumnSpan(content, 2);
+    }
+
     private void WireEvents()
     {
-        _interfaceCombo.SelectedIndexChanged += (_, _) =>
-        {
-            if (_starting) return;
-            Strings.Arabic = _interfaceCombo.SelectedIndex == 1;
-            ApplyInterfaceLanguage();
-            RememberChoices();
-        };
+        _englishInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: false);
+        _arabicInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: true);
+        _aboutItem.Click += (_, _) => ShowAbout();
         _browseButton.Click += BrowseButton_Click;
         DragEnter += (_, e) =>
         {
@@ -223,7 +357,6 @@ public sealed class MainForm : Form
         _reverseCheck.CheckedChanged += (_, _) => UpdateSummary();
         _printerCombo.SelectedIndexChanged += (_, _) => { LoadPaperSizes(); UpdateSummary(); RememberChoices(); };
         _paperCombo.SelectedIndexChanged += (_, _) => UpdateSummary();
-        _copiesUpDown.ValueChanged += (_, _) => UpdateSummary();
         _pagesUpDown.ValueChanged += (_, _) => UpdateSummary();
 
         _startButton.Click += StartButton_Click;
@@ -239,6 +372,21 @@ public sealed class MainForm : Form
             if (question != null && !Dialogs.Ask(this, Strings.CloseTitle, question, defaultYes: true))
                 e.Cancel = true;
         };
+    }
+
+    private void ChooseInterfaceLanguage(bool arabic)
+    {
+        if (Strings.Arabic == arabic) return;
+        Strings.Arabic = arabic;
+        ApplyInterfaceLanguage();
+        RememberChoices();
+    }
+
+    private void ShowAbout()
+    {
+        using var about = new AboutForm();
+        about.Icon = Icon;
+        about.ShowDialog(this);
     }
 
     // ---- Printers and paper ---------------------------------------------
@@ -314,13 +462,14 @@ public sealed class MainForm : Form
         _dropZone.Text = dragging ? Strings.DropRelease
             : _renderer == null ? Strings.DropHint
             : Strings.DropReplace;
-        _dropZone.BackColor = dragging ? Color.FromArgb(214, 232, 255) : SystemColors.ControlLightLight;
+        _dropZone.BackColor = dragging ? Theme.AccentSoft : Theme.AccentTint;
+        _dropZone.ForeColor = Theme.AccentDark;
         _dropZone.Invalidate();
     }
 
     private void DrawDropZoneBorder(object sender, PaintEventArgs e)
     {
-        using var pen = new Pen(_dropZone.Enabled ? SystemColors.Highlight : SystemColors.ControlDark, 2)
+        using var pen = new Pen(_dropZone.Enabled ? Theme.Accent : Theme.Border, Px(2))
         {
             DashStyle = System.Drawing.Drawing2D.DashStyle.Dash,
         };
@@ -456,16 +605,15 @@ public sealed class MainForm : Form
 
         string printer = (string)_printerCombo.SelectedItem;
         var paper = (PaperSize)_paperCombo.SelectedItem;
-        int copies = (int)_copiesUpDown.Value;
 
         try
         {
-            Log(Strings.JobStarted(state.TotalPages, printer, paper.PaperName, copies, state.ArabicOrder));
+            Log(Strings.JobStarted(state.TotalPages, printer, paper.PaperName, state.ArabicOrder));
 
             if (!state.FrontPassDone)
             {
                 Log(Strings.FrontPassStart(Describe(plan.FrontPass)));
-                string document = PrintPass(plan.FrontPass, Strings.FrontPass, copies, printer, paper);
+                string document = PrintPass(plan.FrontPass, Strings.FrontPass, printer, paper);
                 state.FrontPassDone = true;
                 state.Save();
                 if (!await FollowQueueAsync(printer, document, Strings.FrontPass))
@@ -481,11 +629,11 @@ public sealed class MainForm : Form
             {
                 if (plan.BackPass.Count > 0)
                 {
-                    await WaitForFlipAsync(Strings.FlipInstruction(plan.FrontPass.Count * copies));
+                    await WaitForFlipAsync(Strings.FlipInstruction(plan.FrontPass.Count));
                 }
 
                 Log(Strings.BackPassStart(Describe(plan.BackPass)));
-                string document = PrintPass(plan.BackPass, Strings.BackPass, copies, printer, paper);
+                string document = PrintPass(plan.BackPass, Strings.BackPass, printer, paper);
                 state.BackPassDone = true;
                 state.Save();
                 if (!await FollowQueueAsync(printer, document, Strings.BackPass))
@@ -522,7 +670,7 @@ public sealed class MainForm : Form
     /// Prints one pass. Pages are rendered one at a time as the printer accepts them.
     /// Returns the name of the job in the print queue, or null if there was nothing to print.
     /// </summary>
-    private string PrintPass(IReadOnlyList<int> pages, string passName, int copies, string printer, PaperSize paper)
+    private string PrintPass(IReadOnlyList<int> pages, string passName, string printer, PaperSize paper)
     {
         if (pages.Count == 0)
         {
@@ -538,7 +686,7 @@ public sealed class MainForm : Form
         // The suffix tells this job apart from earlier ones still in the queue.
         doc.DocumentName = $"Manual duplex - {passName} - {Guid.NewGuid().ToString("N")[..6]}";
         doc.PrinterSettings.PrinterName = printer;
-        doc.PrinterSettings.Copies = (short)copies;
+        doc.PrinterSettings.Copies = 1;              // one copy, whatever the printer's default is
         doc.PrinterSettings.Duplex = Duplex.Simplex; // this app handles the two sides itself
         doc.DefaultPageSettings.PaperSize = paper;
 
@@ -691,14 +839,13 @@ public sealed class MainForm : Form
     // ---- UI helpers -----------------------------------------------------
     private void SetRunning(bool running)
     {
-        _interfaceCombo.Enabled = !running;
+        _interfaceMenu.Enabled = !running;
         _startButton.Enabled = !running;
         _previewButton.Enabled = !running;
         _browseButton.Enabled = !running;
         _dropZone.Enabled = !running;
         _printerCombo.Enabled = !running;
         _paperCombo.Enabled = !running;
-        _copiesUpDown.Enabled = !running;
         _pagesUpDown.Enabled = !running;
         _englishRadio.Enabled = !running;
         _arabicRadio.Enabled = !running;
@@ -725,7 +872,7 @@ public sealed class MainForm : Form
         int total = (int)_pagesUpDown.Value;
         var plan = DuplexPlan.Build(total, _reverseCheck.Checked);
 
-        _summaryLabel.Text = Strings.Summary(printer, paper, (int)_copiesUpDown.Value, _reverseCheck.Checked, total,
+        _summaryLabel.Text = Strings.Summary(printer, paper, _reverseCheck.Checked, total,
             Describe(plan.FrontPass), Describe(plan.BackPass));
     }
 

@@ -63,6 +63,12 @@ which affects **page order only**.
   according to the selected printer"
 - "localizre the app, add option to show the label in Arabic, it's unrelated tot he langiage of the
   printed document"
+- "remove Copies per side, it will always print one copy"
+- "create a menu and move the interface language option to the menu"
+- "add in the menu link to about form, and create modern nice looking form". Developer name
+  "Mohamed Badr" (same in both languages), contact eng.ma.badr@gmail.com
+- "update the main form of the application to be modern and have the same look and feel of the
+  about form"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -76,7 +82,7 @@ which affects **page order only**.
 | Arabic back-side order | Unknown; to be confirmed on paper |
 | Checking before printing | Preview window; the 2-page test print button was removed at the user's request (2026-12-11) |
 | Stop/resume | No Pause or Stop buttons (removed 2026-12-11); save progress and offer resume |
-| Paper / copies | A4, 1 copy by default; selectable in UI |
+| Paper / copies | A4 by default, selectable. Always one copy; the copies control was removed (2026-12-11) |
 
 ---
 
@@ -100,6 +106,9 @@ which affects **page order only**.
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
     ├── Strings.cs                   # Every on-screen text, English and Arabic side by side
     ├── Dialogs.cs                   # Message dialogs with localized buttons and right-to-left layout
+    ├── AboutForm.cs                 # About window: description, version, developer and email
+    ├── Theme.cs                     # Colours, header band, button and menu styles shared by the windows
+    ├── ProgressLine.cs              # Thin accent-coloured progress bar
     └── README.md                    # User-facing build and usage notes
 ```
 
@@ -265,7 +274,8 @@ match, and the order flag matches.
 
 | Field | Type | Purpose |
 |---|---|---|
-| `_interfaceCombo` | ComboBox | Interface language: English or العربية. Disabled during a job |
+| `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
+| `_aboutItem` | Menu item | Opens `AboutForm` |
 | `_fileBox` | TextBox (read-only) | Shows the chosen PDF path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
@@ -273,7 +283,6 @@ match, and the order flag matches.
 | `_reverseCheck` | CheckBox | "Reverse page order". Drives `DuplexPlan.Build` |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
 | `_paperCombo` | ComboBox (DisplayMember = `PaperName`) | Paper sizes for the selected printer; A4 preferred |
-| `_copiesUpDown` | NumericUpDown | Copies **per pass** (1 to 99) |
 | `_pagesUpDown` | NumericUpDown | Pages to print. Max = detected page count |
 | `_pageCountLabel` | Label | Shows "detected N page(s)" |
 | `_summaryLabel` | Label | Current settings and a preview of both passes |
@@ -282,11 +291,18 @@ match, and the order flag matches.
 | `_continueButton` | Button | Completes `_flipGate` |
 | `_resetButton` | Button | Confirms (default No), then `ResetToStartup()`; also abandons a job waiting for the printer or the flip |
 | `_stepLabel` | Label (bold) | Current step, shown as the status line |
-| `_progress` | ProgressBar | Pages sent, then pages the queue reports printed (moving bar if it reports none) |
+| `_progress` | ProgressLine | Pages sent, then pages the queue reports printed (moving bar if it reports none) |
 | `_log` | TextBox (multiline, read-only) | Timestamped log |
 
-Layout: a `TableLayoutPanel` (2 columns, label + content) built by `AddRow`. The log fills the
-last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
+Layout, top to bottom: menu bar, header band (`Header()`), then a `TableLayoutPanel` body. Field
+rows (label + content) are built by `AddRow`, full-width blocks (drop zone, summary, actions,
+status, progress) by `AddWide`, and the log fills the last row. The body scrolls when the window
+is too short; `AutoScrollMinSize` is set by hand because the stretching log row hides the height.
+
+Style: colours and button styles come from `Theme`; do not hard-code colours elsewhere. Start and
+Continue are filled (`Theme.Primary`, grey while disabled), other buttons outlined. Form fields stay
+native Windows controls. `ProgressLine` replaces `ProgressBar`, which cannot be recoloured; it
+repaints immediately because `Print()` blocks the UI thread. The preview window is not restyled.
 
 ### 6.2 Event wiring (`WireEvents`)
 
@@ -306,7 +322,7 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
   on-screen text elsewhere. A hand-written class is used instead of `.resx`, so both languages sit
   together and a missing text is a compile error.
 - `ApplyInterfaceLanguage()` re-sets every text and mirrors the window (`RightToLeft` and
-  `RightToLeftLayout`). It runs at startup and when `_interfaceCombo` changes. Lines already in
+  `RightToLeftLayout`). It runs at startup and from `ChooseInterfaceLanguage` (the menu). Lines already in
   the log stay in the language they were written in.
 - Use `Dialogs`, not `MessageBox`: `MessageBox` buttons follow the Windows display language.
 - The choice is saved as `ArabicInterface` in `settings.json`. English is the default.
@@ -324,7 +340,7 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 ### 6.4 Printing (`PrintPass`)
 
 - Creates a `PrintDocument` per pass.
-- Sets `PrinterSettings.PrinterName`, `Copies`, `Duplex = Simplex`, and
+- Sets `PrinterSettings.PrinterName`, `Copies = 1`, `Duplex = Simplex`, and
   `DefaultPageSettings.PaperSize`.
 - `PrintPage` handler, once per page:
   1. Updates the status line.
@@ -368,7 +384,7 @@ healthy job deleted so quickly that it is never seen as deleting counts as print
 - `UpdateSummary()`: rebuilds the settings and plan preview.
 - `Describe(list)`: shows up to 12 page numbers, then "... (N pages)".
 - `SetRunning(bool)`: enables and disables controls during a job. Start, Preview, Browse,
-  printer, paper, copies, pages, language, reverse, and Reset are disabled while running.
+  printer, paper, pages, language, reverse, and Reset are disabled while running.
   `WaitForFlipAsync` enables Continue and Reset; `FollowQueueAsync` enables Reset.
 
 ---
@@ -430,7 +446,7 @@ single self-contained exe and is optional.
 12. Drag a PDF onto the window: it opens. Drag a text file, a renamed non-PDF and two files: each is refused with a message. Dragging during a job shows the "not allowed" cursor.
 13. Pause the printer's queue, then start a job. The status shows the pause, no flip prompt appears, and resuming the queue lets the job continue.
 14. Delete a paused job from the queue. The app asks whether it printed; answering No marks the pass as not done.
-15. Choose العربية under Interface: the window is mirrored, labels, dialogs and preview are Arabic, and the document language, file, printer and paper are unchanged. Reopen the app: Arabic is still shown.
+15. Choose Settings > Interface language > العربية: the window is mirrored, labels, dialogs and preview are Arabic, and the document language, file, printer and paper are unchanged. Reopen the app: Arabic is still shown.
 16. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
@@ -458,9 +474,11 @@ single self-contained exe and is optional.
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
 | Any on-screen text | `Strings.cs` (both languages) |
+| Colours and button style | `Theme.cs` |
+| Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |
+| App version | `Version` in the csproj |
 | Printer status wording | `Strings.cs`; which flags are read is in `PrintQueue` |
 | Default paper | `MainForm.LoadPaperSizes` (currently A4) |
-| Default copies | `_copiesUpDown` initializer in `MainForm` |
 | State file location | `JobState` static fields |
 | Add a control | Field in `MainForm`, add to `BuildLayout`, wire in `WireEvents` |
 | Change job flow | `MainForm.RunJobAsync` |

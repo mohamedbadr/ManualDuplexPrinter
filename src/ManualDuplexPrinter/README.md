@@ -19,16 +19,18 @@ odd pages first, asks you to flip the stack, then prints the even pages.
    ```
 
 ## Interface language
-Choose **English** or **العربية** at the top of the window. It changes the app's labels and
+Choose **Settings > Interface language**, then **English** or **العربية**. It changes the app's labels and
 messages only, and is remembered. It is separate from the language of the document you print.
 The Windows "Printing" box and some system messages stay in the Windows language.
+
+The **About** item in the menu shows the version and how to contact the developer.
 
 ## How a job runs
 1. **Browse** for a PDF, or drag one onto the dashed drop area (anywhere on the window works). The page count is detected automatically.
    Only PDF files are accepted, one at a time.
 2. Choose the **document language**: **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
    The app remembers it, and your printer, for next time.
-3. Check the printer, paper, copies, and **Pages to print** (lower it to correct the count).
+3. Check the printer, paper and **Pages to print** (lower it to correct the count). One copy is printed.
 4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages. The app then shows what the printer's queue reports (such as
@@ -51,6 +53,8 @@ The Windows "Printing" box and some system messages stay in the Windows language
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
 | `Strings.cs` | All on-screen text in English and Arabic |
 | `Dialogs.cs` | Message dialogs in the interface language |
+| `AboutForm.cs` | About window |
+| `Theme.cs` / `ProgressLine.cs` | Shared colours and styles; progress bar |
 | `Program.cs` | Entry point |
 
 ## Notes and limits

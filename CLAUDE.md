@@ -24,6 +24,7 @@ There are no test projects or lint configuration. Verification is the manual che
 - `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The plan assumes the last sheet printed is fed first on pass 2, so English odd counts start pass 2 with `DuplexPlan.Blank`. `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`; `AppSettings.cs` keeps the remembered language and printer in `settings.json` beside it.
 - `PrintQueue.cs`: reads a job's status from the selected printer's Windows queue (`winspool.drv`); `MainForm.FollowQueueAsync` waits on it after each pass. It must stay printer-independent.
 - `Strings.cs`: all on-screen text, English and Arabic. `Dialogs.cs`: use it instead of `MessageBox`. `MainForm.ApplyInterfaceLanguage` sets texts and right-to-left layout.
+- `Theme.cs`: the shared colours and button styles; use it, do not hard-code colours.
 - `PdfPageRenderer.cs`: the only code that touches the PDF engine (`Windows.Data.Pdf`). It is why the target framework is `net10.0-windows10.0.19041.0`.
 
 Threading: `PrintDocument.Print()` runs and blocks on the UI thread, including the `PrintPage` handler, so the window is unresponsive while a pass is sent. `RenderPage` blocks on a `Task.Run` so WinRT async never needs the UI thread. There are deliberately no Pause or Stop buttons (the user had them removed). If printing moves off the UI thread, all control updates must be marshalled.
