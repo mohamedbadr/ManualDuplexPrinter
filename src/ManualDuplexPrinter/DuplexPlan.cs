@@ -76,6 +76,8 @@ public static class PageLayout
 public sealed class JobState
 {
     public string FilePath { get; set; } = "";
+    /// <summary>When the file was last changed. Null in a state saved by an older version.</summary>
+    public DateTime? FileModified { get; set; }
     public int TotalPages { get; set; }
     public bool ArabicOrder { get; set; }
     public bool FrontPassDone { get; set; }

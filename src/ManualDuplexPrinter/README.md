@@ -1,11 +1,12 @@
 # Manual Duplex Printer (C# / WinForms, .NET 10)
 
-Prints a PDF double-sided on a printer without automatic duplex. The app prints the
+Prints a PDF or Word file double-sided on a printer without automatic duplex. The app prints the
 odd pages first, asks you to flip the stack, then prints the even pages.
 
 ## Install
 Run `ManualDuplexPrinter-Setup-<version>.exe`. It works on Windows 10 (version 1607 or later) and
-Windows 11, 64-bit, 32-bit and ARM. Windows 7 and 8 are not supported. Nothing else needs to be installed.
+Windows 11, 64-bit, 32-bit and ARM. Windows 7 and 8 are not supported. Nothing else needs to be installed
+for PDFs; Word files also need Microsoft Word.
 
 By default it installs for you only, without administrator rights. The setup is not digitally signed, so
 Windows may warn about it: choose **More info > Run anyway**. Uninstall it from **Settings > Apps**; your
@@ -46,8 +47,8 @@ The **About** item in the menu shows the version and how to contact the develope
 the first time you run the app. Hold the mouse over a setting or button to see what it does.
 
 ## How a job runs
-1. **Browse** for a PDF, or drag one onto the dashed drop area (anywhere on the window works). The page count is detected automatically.
-   Only PDF files are accepted, one at a time.
+1. **Browse** for a PDF or Word file (`.docx`, `.doc`, `.docm`), or drag one onto the dashed drop area (anywhere on the window works).
+   One file at a time. The page count is detected automatically. A Word file takes a few seconds, while Word prepares it.
 2. Choose the **document language**: **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
    The app remembers it, and your printer, for next time.
 3. Check the printer, paper and **Pages to print** (lower it to correct the count). One copy is printed.
@@ -70,6 +71,7 @@ the first time you run the app. Hold the mouse over a setting or button to see w
 | `MainForm.cs` | Window, job flow, reset, flip confirmation, logging |
 | `AppSettings.cs` | Remembered language and printer |
 | `PdfPageRenderer.cs` | Opens PDFs, counts pages, renders pages (Windows.Data.Pdf) |
+| `WordConverter.cs` | Turns a Word file into a PDF using Microsoft Word |
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
@@ -81,6 +83,9 @@ the first time you run the app. Hold the mouse over a setting or button to see w
 | `Program.cs` | Entry point |
 
 ## Notes and limits
+- **Word files** need Microsoft Word on the computer. The app takes the file as last saved: save your changes
+  first, and open it again in the app if you edit it. Password-protected documents cannot be opened. Check
+  **Preview** before printing. If a file changes after pass 1, that job cannot be resumed.
 - **Odd page counts.** In English, pass 2 starts with a blank side for the last sheet, so
   reload the whole stack. In Arabic, the last sheet is not needed in pass 2 and stays in
   the tray.

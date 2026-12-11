@@ -18,7 +18,7 @@ public static class Strings
     public static string SettingsMenu => L("&Settings", "الإعدادات");
     public static string InterfaceMenu => L("&Interface language", "لغة الواجهة");
     public static string ShowLogMenu => L("Show &log", "إظهار السجل");
-    public static string PdfFileLabel => L("PDF file:", "ملف PDF:");
+    public static string FileLabel => L("File:", "الملف:");
     public static string DocumentLanguageLabel => L("Document language:", "لغة المستند:");
     public static string PageOrderLabel => L("Page order:", "ترتيب الصفحات:");
     public static string PrinterLabel => L("Printer:", "الطابعة:");
@@ -35,11 +35,11 @@ public static class Strings
     public static string Continue => L("Continue (stack flipped)", "متابعة (قلبت الورق)");
     public static string Reset => L("Reset", "إعادة ضبط");
 
-    public static string DropRelease => L("Release to open the PDF", "أفلت لفتح الملف");
-    public static string DropHint => L("Drag and drop a PDF here, or click Browse", "اسحب ملف PDF وأفلته هنا، أو اضغط استعراض");
-    public static string DropReplace => L("Drop another PDF here to replace this one", "أفلت ملف PDF آخر هنا لاستبدال الحالي");
+    public static string DropRelease => L("Release to open the file", "أفلت لفتح الملف");
+    public static string DropHint => L("Drag and drop a PDF or Word file here, or click Browse", "اسحب ملف PDF أو Word وأفلته هنا، أو اضغط استعراض");
+    public static string DropReplace => L("Drop another file here to replace this one", "أفلت ملفاً آخر هنا لاستبدال الحالي");
 
-    public static string OpenPdfFirst => L("(open a PDF first)", "(افتح ملف PDF أولاً)");
+    public static string OpenFileFirst => L("(open a file first)", "(افتح ملفاً أولاً)");
     public static string PagesDetected(int count) => L($"detected {count} page(s). Lower this if you want fewer.",
         $"عدد صفحات الملف: {count}. قلّل العدد إن أردت طباعة أقل.");
 
@@ -64,25 +64,31 @@ public static class Strings
     // ---- Status and log --------------------------------------------------
     public static string Idle => L("Idle", "في الانتظار");
     public static string Welcome => L(
-        "Ready. Browse for a PDF, or drag one onto this window. The printer's own duplex option is not used; pages are split by this app.",
-        "جاهز. اختر ملف PDF أو اسحبه إلى هذه النافذة. لا تُستخدم خاصية الطباعة على الوجهين في الطابعة؛ التطبيق هو الذي يقسم الصفحات.");
+        "Ready. Browse for a PDF or Word file, or drag one onto this window. The printer's own duplex option is not used; pages are split by this app.",
+        "جاهز. اختر ملف PDF أو Word أو اسحبه إلى هذه النافذة. لا تُستخدم خاصية الطباعة على الوجهين في الطابعة؛ التطبيق هو الذي يقسم الصفحات.");
     public static string ReadingPdf => L("Reading PDF...", "جارٍ قراءة الملف...");
+    public static string ConvertingWord => L("Preparing the document with Microsoft Word...",
+        "جارٍ تجهيز المستند باستخدام Microsoft Word...");
     public static string DetectedLog(int count, string file) => L(
         $"Detected {count} page(s) in {file}. Confirm the page count before starting.",
         $"عدد الصفحات في {file}: {count}. تأكد من العدد قبل البدء.");
     public static string ReadyToStart => L("Ready. Confirm settings, check Preview, then Start job.",
         "جاهز. راجع الإعدادات والمعاينة ثم ابدأ الطباعة.");
-    public static string CouldNotOpenBecause(string error) => L($"Could not open the PDF: {error}", $"تعذر فتح الملف: {error}");
+    public static string CouldNotOpenBecause(string error) => L($"Could not open the file: {error}", $"تعذر فتح الملف: {error}");
     public static string CouldNotPreview(string error) => L($"Could not show the preview: {error}", $"تعذر عرض المعاينة: {error}");
 
     // ---- Refused files ---------------------------------------------------
-    public static string IsFolder(string name) => L($"'{name}' is a folder. Choose a PDF file.", $"«{name}» مجلد. اختر ملف PDF.");
-    public static string NotPdf(string name) => L($"'{name}' is not a PDF file. Only PDF files can be printed.",
-        $"«{name}» ليس ملف PDF. يمكن طباعة ملفات PDF فقط.");
+    public static string IsFolder(string name) => L($"'{name}' is a folder. Choose a PDF or Word file.", $"«{name}» مجلد. اختر ملف PDF أو Word.");
+    public static string NotPdf(string name) => L($"'{name}' is not a PDF or Word file. Only those can be printed.",
+        $"«{name}» ليس ملف PDF أو Word. يمكن طباعة هذين النوعين فقط.");
     public static string NotPdfContent(string name) => L($"'{name}' has a .pdf name, but its content is not a PDF document.",
         $"«{name}» ينتهي بـ ‎.pdf لكن محتواه ليس مستند PDF.");
+    public static string NotWordContent(string name) => L($"'{name}' has a Word file name, but its content is not a Word document.",
+        $"«{name}» يحمل اسم ملف Word لكن محتواه ليس مستند Word.");
+    public static string WordNeeded => L("Printing a Word file needs Microsoft Word on this computer. Save the document as PDF and open that instead.",
+        "طباعة ملف Word تتطلب وجود Microsoft Word على هذا الجهاز. احفظ المستند بصيغة PDF وافتحه بدلاً منه.");
     public static string CouldNotRead(string name, string error) => L($"Could not read '{name}': {error}", $"تعذرت قراءة «{name}»: {error}");
-    public static string OneAtATime => L("Drop one PDF file at a time.", "أفلت ملف PDF واحداً في كل مرة.");
+    public static string OneAtATime => L("Drop one file at a time.", "أفلت ملفاً واحداً في كل مرة.");
 
     // ---- Dialogs ---------------------------------------------------------
     public static string Yes => L("Yes", "نعم");
@@ -104,10 +110,13 @@ public static class Strings
         "هل تريد إعادة ضبط التطبيق؟ سيُمسح الملف المختار والإعدادات الظاهرة. تبقى اللغات والطابعة كما هي.");
 
     public static string CannotOpenTitle => L("Cannot open file", "تعذر فتح الملف");
-    public static string ChooseFileTitle => L("Choose a PDF to print", "اختر ملف PDF للطباعة");
-    public static string FileFilter => L("PDF files", "ملفات PDF") + " (*.pdf)|*.pdf";
+    public static string ChooseFileTitle => L("Choose a file to print", "اختر ملفاً للطباعة");
+    public static string FileFilter => 
+        L("PDF and Word files", "ملفات PDF و Word") + " (*.pdf;*.docx;*.doc;*.docm)|*.pdf;*.docx;*.doc;*.docm|" +
+        L("PDF files", "ملفات PDF") + " (*.pdf)|*.pdf|" +
+        L("Word files", "ملفات Word") + " (*.docx;*.doc;*.docm)|*.docx;*.doc;*.docm";
     public static string NothingTitle => L("Nothing to print", "لا يوجد ما يُطبع");
-    public static string ChooseFirst => L("Choose a PDF first.", "اختر ملف PDF أولاً.");
+    public static string ChooseFirst => L("Choose a file first.", "اختر ملفاً أولاً.");
     public static string SettingsTitle => L("Settings", "الإعدادات");
     public static string SelectPrinter => L("Select a printer and paper size.", "اختر الطابعة وحجم الورق.");
 
@@ -126,6 +135,12 @@ public static class Strings
         $"Back sides done: {YesNo(backDone)}\n\nResume it? (No starts over.)",
         $"توجد طباعة غير مكتملة لهذا الملف.\n\nاكتملت الوجوه: {YesNo(frontDone)}\n" +
         $"اكتملت الظهور: {YesNo(backDone)}\n\nهل تريد متابعتها؟ (اختيار «لا» يبدأ من جديد.)");
+
+    public static string FileChanged => L(
+        "This file has changed since its unfinished job was printed, so that job cannot be resumed.\n\n" +
+        "Print it all from the start, on fresh paper?",
+        "تغيّر هذا الملف بعد طباعته غير المكتملة، فلا يمكن متابعتها.\n\n" +
+        "هل تريد طباعته كاملاً من البداية على ورق جديد؟");
 
     // ---- The job ---------------------------------------------------------
     public static string FrontPass => L("Pass 1 (front)", "المرحلة 1 (الوجه)");
@@ -222,10 +237,10 @@ public static class Strings
     public static string HelpTitle => L("How to use", "طريقة الاستخدام");
     public static string HelpSubtitle => L("Printing on both sides takes five steps. You turn the paper over once.",
         "الطباعة على الوجهين في خمس خطوات، وتقلب الورق مرة واحدة.");
-    public static string HelpChooseTitle => L("1. Choose your PDF", "1. اختر ملف PDF");
+    public static string HelpChooseTitle => L("1. Choose your file", "1. اختر الملف");
     public static string HelpChooseText => L(
-        "Click Browse, or drag the file onto the window. Then say whether the document is Arabic or English.",
-        "اضغط «استعراض» أو اسحب الملف إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية.");
+        "Click Browse, or drag a PDF or Word file onto the window. Then say whether the document is Arabic or English.",
+        "اضغط «استعراض» أو اسحب ملف PDF أو Word إلى النافذة، ثم حدد لغة المستند: العربية أو الإنجليزية.");
     public static string HelpCheckTitle => L("2. Check before printing", "2. راجع قبل الطباعة");
     public static string HelpCheckText => L(
         "Check the printer, paper size and number of pages. Preview shows every sheet and prints nothing.",
@@ -247,8 +262,8 @@ public static class Strings
         "أول استخدام لهذه الطابعة؟ جرّب مستنداً من 5 صفحات لتتأكد من طريقة إعادة وضع الورق.");
 
     // ---- Tooltips --------------------------------------------------------
-    public static string DocumentLanguageTip => L("The language of the PDF. It sets the page order.",
-        "لغة ملف PDF، وهي تحدد ترتيب الصفحات.");
+    public static string DocumentLanguageTip => L("The language of the document. It sets the page order.",
+        "لغة المستند، وهي تحدد ترتيب الصفحات.");
     public static string ReverseOrderTip => L("Set by the document language. Change it only if the pages come out in the wrong order.",
         "تضبطه لغة المستند. غيّره فقط إذا خرجت الصفحات بترتيب خاطئ.");
     public static string PrinterTip => L("The printer that gets both passes.", "الطابعة التي تُرسل إليها المرحلتان.");
@@ -267,8 +282,8 @@ public static class Strings
     public static string AboutTitle => L("About", "حول البرنامج");
     public static string Version(string version) => L($"Version {version}", $"الإصدار {version}");
     public static string AboutDescription => L(
-        "Prints a PDF on both sides on printers without automatic duplex: the front sides first, then you flip the stack for the back sides.",
-        "يطبع ملف PDF على الوجهين في الطابعات التي لا تدعم ذلك تلقائياً: الوجوه أولاً، ثم تقلب الورق لطباعة الظهور.");
+        "Prints PDF and Word files on both sides on printers without automatic duplex: the front sides first, then you flip the stack for the back sides.",
+        "يطبع ملفات PDF و Word على الوجهين في الطابعات التي لا تدعم ذلك تلقائياً: الوجوه أولاً، ثم تقلب الورق لطباعة الظهور.");
     public static string FeatureLanguages => L("Arabic and English documents", "مستندات عربية وإنجليزية");
     public static string FeaturePreview => L("Preview every sheet before printing", "معاينة كل ورقة قبل الطباعة");
     public static string FeaturePrinters => L("Works with any installed printer", "يعمل مع أي طابعة مثبتة");

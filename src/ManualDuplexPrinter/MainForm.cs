@@ -5,7 +5,7 @@ using System.Windows.Forms;
 namespace ManualDuplexPrinter;
 
 /// <summary>
-/// Main window. Walks through: choose PDF -> confirm page count and settings -> preview ->
+/// Main window. Walks through: choose a PDF or Word file -> confirm page count and settings -> preview ->
 /// print odd pages -> you flip the stack -> print even pages.
 /// Reset returns the window to how it was at startup.
 /// </summary>
@@ -77,7 +77,8 @@ public sealed class MainForm : Form
 
     // ---- State ----------------------------------------------------------
     private PdfPageRenderer _renderer;
-    private string _pdfPath = "";
+    private string _filePath = "";
+    private DateTime _fileModified;                  // of the file as it was when opened
     private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
     private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
     private Task _job = Task.CompletedTask;
@@ -117,7 +118,7 @@ public sealed class MainForm : Form
 
         _renderer?.Dispose();
         _renderer = null;
-        _pdfPath = "";
+        _filePath = "";
         _fileBox.Clear();
 
         _arabicRadio.Checked = settings.Arabic;
@@ -200,7 +201,7 @@ public sealed class MainForm : Form
         _continueButton.Text = Strings.Continue;
         _resetButton.Text = Strings.Reset;
         ApplyTips();
-        _pageCountLabel.Text = _renderer == null ? Strings.OpenPdfFirst : Strings.PagesDetected(_renderer.PageCount);
+        _pageCountLabel.Text = _renderer == null ? Strings.OpenFileFirst : Strings.PagesDetected(_renderer.PageCount);
         SetStep(_renderer == null ? Strings.Idle : Strings.ReadyToStart);
         UpdateDropZone();
         ResumeLayout(true);
@@ -261,7 +262,7 @@ public sealed class MainForm : Form
         var languagePanel = Flow(_englishRadio, _arabicRadio);
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
 
-        AddRow(root, () => Strings.PdfFileLabel, filePanel);
+        AddRow(root, () => Strings.FileLabel, filePanel);
         _dropZone.Height = Px(52);
         _dropZone.Margin = new Padding(Px(3), Px(4), Px(3), Px(8));
         AddWide(root, _dropZone);
@@ -547,13 +548,13 @@ public sealed class MainForm : Form
         ResetToStartup();
     }
 
-    // ---- Opening a PDF --------------------------------------------------
+    // ---- Opening a file -------------------------------------------------
     private async void BrowseButton_Click(object sender, EventArgs e)
     {
         using var dialog = new OpenFileDialog { Filter = Strings.FileFilter, Title = Strings.ChooseFileTitle };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
-        await OpenPdfAsync(dialog.FileName);
+        await OpenFileAsync(dialog.FileName);
     }
 
     /// <summary>A file can be dropped whenever Browse can be used.</summary>
@@ -588,7 +589,7 @@ public sealed class MainForm : Form
         BeginInvoke(async () =>
         {
             Activate();
-            if (files.Length == 1) await OpenPdfAsync(files[0]);
+            if (files.Length == 1) await OpenFileAsync(files[0]);
             else RejectFile(Strings.OneAtATime);
         });
     }
@@ -600,30 +601,43 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Checks and opens a file. The current file stays loaded if this one is refused.</summary>
-    private async Task OpenPdfAsync(string path)
+    private async Task OpenFileAsync(string path)
     {
-        string problem = PdfPageRenderer.CheckIsPdf(path);
+        bool word = WordConverter.Handles(path);
+        string problem = word ? WordConverter.Check(path) : PdfPageRenderer.CheckIsPdf(path);
         if (problem != null)
         {
             RejectFile(problem);
             return;
         }
 
+        // Word takes a few seconds; nothing else may start on the old file meanwhile.
+        SetRunning(true);
         try
         {
-            SetStep(Strings.ReadingPdf);
-            var renderer = await PdfPageRenderer.OpenAsync(path);
+            SetStep(word ? Strings.ConvertingWord : Strings.ReadingPdf);
+            if (word)
+            {
+                Log(Strings.ConvertingWord);
+                _progress.Style = ProgressBarStyle.Marquee;
+            }
+
+            DateTime modified = File.GetLastWriteTimeUtc(path);
+            var renderer = word
+                ? await PdfPageRenderer.OpenAsync(await WordConverter.ToPdfAsync(path))
+                : await PdfPageRenderer.OpenAsync(path);
+            _fileModified = modified;
             _renderer?.Dispose();
             _renderer = renderer;
-            _pdfPath = path;
+            _filePath = path;
 
-            _fileBox.Text = _pdfPath;
+            _fileBox.Text = _filePath;
             _pagesUpDown.Maximum = Math.Max(1, _renderer.PageCount);
             _pagesUpDown.Value = _renderer.PageCount;
             UpdateDropZone();
             _pageCountLabel.Text = Strings.PagesDetected(_renderer.PageCount);
 
-            Log(Strings.DetectedLog(_renderer.PageCount, Path.GetFileName(_pdfPath)));
+            Log(Strings.DetectedLog(_renderer.PageCount, Path.GetFileName(_filePath)));
             SetStep(Strings.ReadyToStart);
             UpdateSummary();
         }
@@ -631,6 +645,11 @@ public sealed class MainForm : Form
         {
             Log(Strings.CouldNotOpenBecause(ex.Message));
             SetStep(Strings.CouldNotOpenBecause(ex.Message));
+        }
+        finally
+        {
+            _progress.Style = ProgressBarStyle.Blocks;
+            SetRunning(false);
         }
     }
 
@@ -661,14 +680,21 @@ public sealed class MainForm : Form
         bool reverse = _reverseCheck.Checked;
         var plan = DuplexPlan.Build(total, reverse);
 
-        string message = Strings.ConfirmJob(total, Path.GetFileName(_pdfPath), (string)_printerCombo.SelectedItem,
+        string message = Strings.ConfirmJob(total, Path.GetFileName(_filePath), (string)_printerCombo.SelectedItem,
             Describe(plan.FrontPass), Describe(plan.BackPass));
         if (!Dialogs.Ask(this, Strings.ConfirmTitle, message, defaultYes: true))
             return;
 
         JobState state = JobState.Load();
         bool resumable = state != null && !state.IsComplete &&
-                         state.FilePath == _pdfPath && state.TotalPages == total && state.ArabicOrder == reverse;
+                         state.FilePath == _filePath && state.TotalPages == total && state.ArabicOrder == reverse;
+
+        // Pages may have moved, so the backs would not belong to the fronts already printed.
+        if (resumable && state.FileModified != null && state.FileModified != _fileModified)
+        {
+            if (!Dialogs.Ask(this, Strings.ResumeTitle, Strings.FileChanged)) return;
+            resumable = false;
+        }
 
         if (resumable)
         {
@@ -680,7 +706,7 @@ public sealed class MainForm : Form
 
         if (!resumable)
         {
-            state = new JobState { FilePath = _pdfPath, TotalPages = total, ArabicOrder = reverse };
+            state = new JobState { FilePath = _filePath, FileModified = _fileModified, TotalPages = total, ArabicOrder = reverse };
         }
 
         _job = RunJobAsync(state, plan);

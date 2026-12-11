@@ -10,7 +10,9 @@ changes. End-user instructions are in the
 choices and cancelling the save prompt have been checked. Following the print queue was checked
 with Microsoft Print to PDF and with jobs held in its queue. One 46-page Arabic job was sent to
 the physical printer, before queue following was added; the result on paper has not been
-recorded here. Completing a resumed job has not been verified.
+recorded here. Completing a resumed job has not been verified. Word conversion was checked outside the
+window with 5-page `.docx` and `.doc` files, a protected one and a fake one; opening and printing a
+Word file in the app itself has not been tried.
 
 ---
 
@@ -28,7 +30,7 @@ hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings
 
 **The app automates that workflow** with a WinForms GUI:
 
-- Choose a PDF (Browse or drag and drop) and a language (English or Arabic).
+- Choose a PDF or Word file (Browse or drag and drop) and a language (English or Arabic).
 - Detect the page count automatically. Let the user correct it.
 - Print pass 1 (odd pages).
 - Pause and ask the user to flip the stack. Wait for a Continue click.
@@ -77,12 +79,14 @@ which affects **page order only**.
 - Help the user use the application. Agreed: a "How to use" window, tooltips, and a picture guide at
   the flip step. The picture guide, and a flip drawing in "How to use", are **not built yet**: they
   wait for a paper test that shows how the stack must be reloaded.
+- "I want to allow the user to print word files too preserving the logic and the rules of the main goal
+  which is to print on both sides". This replaces the earlier "PDF only" decision.
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
 | Topic | Decision |
 |---|---|
-| Input types | PDF only (no .docx) |
+| Input types | PDF and Word (`.docx`, `.doc`, `.docm`); originally PDF only |
 | What Arabic/English changes | Page order and flip direction (as implemented: page order only; both use long edge) |
 | Print method | Built-in PDF rendering (no Adobe dependency) |
 | UI framework | WinForms, .NET 10 (originally .NET 8; upgraded 2026-12-11) |
@@ -110,6 +114,7 @@ which affects **page order only**.
     ├── Program.cs                   # [STAThread] Main -> ApplicationConfiguration.Initialize(); Application.Run(new MainForm())
     ├── MainForm.cs                  # The whole UI (built in code, no .Designer.cs) and the job orchestration
     ├── PdfPageRenderer.cs           # Windows.Data.Pdf wrapper: open PDF, page count, render page to Bitmap
+    ├── WordConverter.cs             # Word file to PDF bytes, using the installed Microsoft Word
     ├── app.ico                      # Exe and window icon (16 to 256 px)
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
     ├── AppSettings.cs               # Remembered language and printer (JSON)
@@ -237,7 +242,8 @@ document (3 sheets) and change the logic if needed. Any change must be made in
 
 | Field | Meaning |
 |---|---|
-| `FilePath` | Full path of the PDF the job was created for |
+| `FilePath` | Full path of the file the job was created for |
+| `FileModified` | The file's last-write time when it was opened (null in older state files) |
 | `TotalPages` | Number of pages in the job (may be less than the PDF's real count) |
 | `ArabicOrder` | Whether the job used reversed order |
 | `FrontPassDone` | Pass 1 handed to the print queue and not deleted from it |
@@ -248,7 +254,7 @@ Storage: `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`.
 `JobState.Load()` returns `null` if the file is missing or corrupt. `JobState.Clear()` deletes it.
 
 A resume is offered only when: the file matches, the job is not complete, the total pages
-match, and the order flag matches.
+match, and the order flag matches. A changed `FileModified` rules it out (see 5.1).
 
 ---
 
@@ -280,6 +286,22 @@ match, and the order flag matches.
 
 ---
 
+## 5.1 Word files (`WordConverter.cs`)
+
+A Word file is converted to PDF once, when it is opened. Preview, page order, printing and the flip are
+then the same as for a PDF, and both passes use that one conversion even if the file is edited meanwhile.
+
+- `Handles` goes by extension (`.docx`, `.doc`, `.docm`); `Check` requires a zip, OLE or RTF signature.
+- `ToPdfAsync` automates Word through late-bound COM on its own STA thread: opened read-only, macros
+  disabled, alerts off, exported with `ExportAsFixedFormat`. The temporary PDF is read into memory and
+  deleted. Word is quit unless another document has appeared in it.
+- Microsoft Word is required; without it the file is refused with a message. PDFs do not need it.
+- While converting, the controls are disabled (`SetRunning`). There is no timeout or cancel.
+- The state file stores the file's last-write time. If it differs, the job is not resumed and the user is
+  asked whether to start over.
+
+---
+
 ## 6. UI (`MainForm.cs`)
 
 ### 6.1 Controls (fields, in layout order)
@@ -291,7 +313,7 @@ match, and the order flag matches.
 | `_helpItem` | Menu item | Opens `HelpForm` (F1). Also opened once by `OnShown`, until `HelpShown` is saved |
 | `_aboutItem` | Menu item | Opens `AboutForm` |
 | `_tips` | ToolTip | Hints on the settings and buttons, set by `ApplyTips`. Windows shows none on a disabled control |
-| `_fileBox` | TextBox (read-only) | Shows the chosen PDF path (always left to right) |
+| `_fileBox` | TextBox (read-only) | Shows the chosen file's path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
 | `_englishRadio` / `_arabicRadio` | RadioButton | Document language (Arabic by default). Arabic sets `_reverseCheck` |
@@ -324,7 +346,7 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 - Language changes update `_reverseCheck`, then call `UpdateSummary()`.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
 - The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
-  `OpenPdfAsync`, which calls `CheckIsPdf`. A refused file leaves the current one loaded.
+  `OpenFileAsync`, which calls `WordConverter.Check` or `CheckIsPdf`. A refused file leaves the current one loaded.
 - `FormClosing` asks for confirmation if the app is waiting for the printer or at the flip prompt.
 - The log can be hidden, so anything the user must see also goes to the status line or a dialog.
 - `FitHeight()` sets the window height: the content, plus the log when shown (240 px at first, then
@@ -441,7 +463,7 @@ report nothing. Network printers are untested.
 | 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
 | 7 | Some system texts are not translated | The "Printing" box, file dialog controls and error details may be in English | Replace the print status box with an own one |
-| 8 | No Word (.docx) support | Not requested | Would require Word automation or a converter |
+| 8 | Word files need Microsoft Word | Without Word they are refused; a hung Word leaves the window disabled | Add a timeout; another converter |
 | 9 | No printer capability checks | Choosing an unsupported paper size fails at print time | Validate with `PrinterSettings.IsValid` and `PaperSizes` |
 | 10 | No automated tests | Regressions are not caught | Extract `DuplexPlan` tests (pure logic) first |
 | 11 | Print rendering is always 200 dpi | Large documents use more memory and time per page | Make dpi configurable |
@@ -512,7 +534,10 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 16. Start with no `settings.json`: "How to use" opens by itself, and not on the next start. F1 and the menu
     open it again. In both interface languages the five steps fit, and hovering over a setting shows its
     tooltip.
-17. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+17. Open a `.docx` (Arabic, and English) and a `.doc`: the page count and Preview match Word, and no
+    `WINWORD` process is left behind. A protected document and a renamed non-Word file are refused. With
+    the same document already open in Word, it opens in the app and stays open in Word.
+18. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 

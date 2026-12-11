@@ -14,6 +14,7 @@ namespace ManualDuplexPrinter;
 public sealed class PdfPageRenderer : IDisposable
 {
     private PdfDocument _doc;
+    private IRandomAccessStream _source;   // set for a PDF held in memory, which is read as pages are asked for
 
     public int PageCount => (int)_doc.PageCount;
 
@@ -58,6 +59,19 @@ public sealed class PdfPageRenderer : IDisposable
         });
     }
 
+    /// <summary>Opens a PDF held in memory, such as one made from a Word document.</summary>
+    public static Task<PdfPageRenderer> OpenAsync(byte[] pdf)
+    {
+        return Task.Run(async () =>
+        {
+            var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(pdf.AsBuffer());
+            stream.Seek(0);
+            PdfDocument doc = await PdfDocument.LoadFromStreamAsync(stream);
+            return new PdfPageRenderer(doc) { _source = stream };
+        });
+    }
+
     /// <summary>
     /// Renders a 1-based page to a bitmap at the given DPI.
     /// Safe to call from the UI thread; the work happens on a worker thread.
@@ -99,5 +113,7 @@ public sealed class PdfPageRenderer : IDisposable
     public void Dispose()
     {
         _doc = null;
+        _source?.Dispose();
+        _source = null;
     }
 }
