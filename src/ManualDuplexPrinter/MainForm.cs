@@ -36,7 +36,7 @@ public sealed class MainForm : Form
     private readonly Button _continueButton = new() { Text = "Continue (stack flipped)", AutoSize = true, Enabled = false };
     private readonly Button _resetButton = new() { Text = "Reset", AutoSize = true };
 
-    private readonly Label _stepLabel = new() { AutoSize = true, Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Text = "Idle" };
+    private readonly Label _stepLabel = new() { AutoSize = true, MaximumSize = new Size(700, 0), Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold), Text = "Idle" };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill, Height = 22 };
 
     private readonly TextBox _log = new()
@@ -52,6 +52,7 @@ public sealed class MainForm : Form
     private PdfPageRenderer _renderer;
     private string _pdfPath = "";
     private TaskCompletionSource<bool> _flipGate;   // set only while waiting for the flip
+    private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
 
@@ -187,9 +188,12 @@ public sealed class MainForm : Form
 
         FormClosing += (_, e) =>
         {
-            if (_flipGate != null)
+            string question = _flipGate != null ? "The back sides are not printed yet. Close anyway? You can resume later."
+                : _queueWait != null ? "The printer has not finished this pass. Close anyway? What was already sent keeps printing."
+                : null;
+            if (question != null)
             {
-                var answer = MessageBox.Show(this, "The back sides are not printed yet. Close anyway? You can resume later.", "Close",
+                var answer = MessageBox.Show(this, question, "Close",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes) e.Cancel = true;
             }
@@ -237,12 +241,15 @@ public sealed class MainForm : Form
     {
         string question = _flipGate != null
             ? "The back sides are not printed yet. Reset anyway? You can resume later."
+            : _queueWait != null
+            ? "The printer has not finished this pass. Reset anyway? What was already sent keeps printing."
             : "Reset the app? The chosen file and the settings on screen are cleared. Your language and printer are kept.";
         var answer = MessageBox.Show(this, question, "Reset",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes) return;
 
         _flipGate?.TrySetCanceled();
+        _queueWait?.Cancel();
         await _job;
         ResetToStartup();
     }
@@ -421,9 +428,15 @@ public sealed class MainForm : Form
             if (!state.FrontPassDone)
             {
                 Log($"Pass 1 of 2: front sides. Pages: {Describe(plan.FrontPass)}");
-                PrintPass(plan.FrontPass, "Pass 1 (front)", copies, printer, paper);
+                string document = PrintPass(plan.FrontPass, "Pass 1 (front)", copies, printer, paper);
                 state.FrontPassDone = true;
                 state.Save();
+                if (!await FollowQueueAsync(printer, document, "Pass 1 (front)"))
+                {
+                    state.FrontPassDone = false;
+                    JobState.Clear();
+                    throw new OperationCanceledException();
+                }
                 Log("Pass 1 finished.");
             }
 
@@ -432,18 +445,25 @@ public sealed class MainForm : Form
                 if (plan.BackPass.Count > 0)
                 {
                     await WaitForFlipAsync(
-                        "Turn the printed stack over along the long edge and reload it. Then click Continue.");
+                        $"When all {plan.FrontPass.Count * copies} sheet(s) are out, turn the stack over along the long edge " +
+                        "and reload it. Then click Continue.");
                 }
 
                 Log($"Pass 2 of 2: back sides. Pages: {Describe(plan.BackPass)}");
-                PrintPass(plan.BackPass, "Pass 2 (back)", copies, printer, paper);
+                string document = PrintPass(plan.BackPass, "Pass 2 (back)", copies, printer, paper);
                 state.BackPassDone = true;
                 state.Save();
+                if (!await FollowQueueAsync(printer, document, "Pass 2 (back)"))
+                {
+                    state.BackPassDone = false;
+                    state.Save();
+                    throw new OperationCanceledException();
+                }
                 Log("Pass 2 finished.");
             }
 
             JobState.Clear();
-            SetStep("Finished. All pages printed.");
+            SetStep("Finished. All pages were sent to the printer.");
             Log("Job complete.");
         }
         catch (OperationCanceledException)
@@ -465,13 +485,16 @@ public sealed class MainForm : Form
         }
     }
 
-    /// <summary>Prints one pass. Pages are rendered one at a time as the printer accepts them.</summary>
-    private void PrintPass(IReadOnlyList<int> pages, string passName, int copies, string printer, PaperSize paper)
+    /// <summary>
+    /// Prints one pass. Pages are rendered one at a time as the printer accepts them.
+    /// Returns the name of the job in the print queue, or null if there was nothing to print.
+    /// </summary>
+    private string PrintPass(IReadOnlyList<int> pages, string passName, int copies, string printer, PaperSize paper)
     {
         if (pages.Count == 0)
         {
             Log($"{passName}: no pages to print.");
-            return;
+            return null;
         }
 
         int index = 0;
@@ -479,7 +502,8 @@ public sealed class MainForm : Form
         _progress.Value = 0;
 
         using var doc = new PrintDocument();
-        doc.DocumentName = $"Manual duplex - {passName}";
+        // The suffix tells this job apart from earlier ones still in the queue.
+        doc.DocumentName = $"Manual duplex - {passName} - {Guid.NewGuid().ToString("N")[..6]}";
         doc.PrinterSettings.PrinterName = printer;
         doc.PrinterSettings.Copies = (short)copies;
         doc.PrinterSettings.Duplex = Duplex.Simplex; // this app handles the two sides itself
@@ -515,7 +539,104 @@ public sealed class MainForm : Form
 
         // Cancel on the Windows "Printing" box ends Print() early without an error.
         if (index < pages.Count) throw new OperationCanceledException();
-        Log($"{passName}: sent {pages.Count} page(s) to the printer.");
+        Log($"{passName}: sent {pages.Count} page(s) to the print queue.");
+        return doc.DocumentName;
+    }
+
+    /// <summary>
+    /// Shows what the print queue reports for a pass until the job leaves it.
+    /// Returns false if the job was deleted from the queue. A job deleted while stuck vanishes
+    /// at once, just like a finished one, so after a problem you are asked which it was.
+    /// If the queue cannot be read, the job is taken as sent.
+    /// Reset ends the wait with OperationCanceledException.
+    /// </summary>
+    private async Task<bool> FollowQueueAsync(string printer, string document, string passName)
+    {
+        if (document == null) return true;
+
+        using var cancel = new CancellationTokenSource();
+        _queueWait = cancel;
+        _resetButton.Enabled = true;
+        try
+        {
+            string lastStatus = null;
+            bool troubled = false;   // whether the job had a problem when last seen
+            int failures = 0;
+            while (true)
+            {
+                QueueJob job;
+                try
+                {
+                    job = await Task.Run(() => PrintQueue.Find(printer, document));
+                    failures = 0;
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    if (++failures >= 3)
+                    {
+                        Log($"{passName}: cannot read the print queue ({ex.Message}). Check the printer yourself.");
+                        return true;
+                    }
+                    await Task.Delay(1000, cancel.Token);
+                    continue;
+                }
+                cancel.Token.ThrowIfCancellationRequested();
+
+                if (job == null && troubled)
+                {
+                    var answer = MessageBox.Show(this,
+                        $"{passName}: the job left the print queue while the printer reported \"{lastStatus}\".\n\n" +
+                        "Did all the sheets of this pass print? Choose No if the job was deleted.",
+                        "Check the printer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                    Log($"{passName}: you answered that the pass {(answer == DialogResult.Yes ? "printed" : "did not print")}.");
+                    return answer == DialogResult.Yes;
+                }
+                if (job == null || job.State == QueueState.Done)
+                {
+                    Log($"{passName}: the job has left the print queue.");
+                    return true;
+                }
+                if (job.State == QueueState.Cancelled)
+                {
+                    Log($"{passName}: the job was deleted from the print queue.");
+                    return false;
+                }
+
+                troubled = job.HasProblem;
+                ShowQueueProgress(job, passName);
+                if (job.Status != lastStatus)
+                {
+                    lastStatus = job.Status;
+                    Log($"{passName}: printer queue reports \"{job.Status}\".");
+                }
+                await Task.Delay(500, cancel.Token);
+            }
+        }
+        finally
+        {
+            _queueWait = null;
+            _resetButton.Enabled = false;
+            _progress.Style = ProgressBarStyle.Blocks;
+        }
+    }
+
+    private void ShowQueueProgress(QueueJob job, string passName)
+    {
+        // Many drivers never report a page count, so only show one that has started moving.
+        bool counted = job.PagesPrinted > 0 && job.TotalPages > 0;
+        if (counted)
+        {
+            int printed = Math.Min(job.PagesPrinted, job.TotalPages);
+            _progress.Style = ProgressBarStyle.Blocks;
+            _progress.Maximum = job.TotalPages;
+            _progress.Value = printed;
+            SetStep($"{passName}: {job.Status}, {printed} of {job.TotalPages} page(s) reported printed.");
+        }
+        else
+        {
+            _progress.Style = ProgressBarStyle.Marquee;
+            SetStep($"{passName}: waiting for the printer ({job.Status}).");
+        }
     }
 
     private async Task WaitForFlipAsync(string message)

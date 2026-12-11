@@ -7,8 +7,10 @@ changes. End-user instructions are in the
 
 **Status (2026-12-11):** the solution builds with no warnings or errors. Full 5-page jobs
 (Arabic and English) have run to completion with Microsoft Print to PDF, and reset, remembered
-choices and cancelling the save prompt have been checked. Physical printing and completing a
-resumed job have not been verified.
+choices and cancelling the save prompt have been checked. Following the print queue was checked
+with Microsoft Print to PDF and with jobs held in its queue. One 46-page Arabic job was sent to
+the physical printer, before queue following was added; the result on paper has not been
+recorded here. Completing a resumed job has not been verified.
 
 ---
 
@@ -56,6 +58,8 @@ The Arabic language choice affects **page order only**. The user confirmed this 
 - "in addition to broose I want to select the file by drag and drop, validate the file type"
 - "show a confirm dialog when reset button is clicked , don't reset directly"
 - "in the UI make anything to inform the user that he can drop the file"
+- Show the print queue's status and page count while printing, "genrally applicable to all printers
+  according to the selected printer"
 
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
@@ -90,6 +94,7 @@ The Arabic language choice affects **page order only**. The user confirmed this 
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
     ├── AppSettings.cs               # Remembered language and printer (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
+    ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
     └── README.md                    # User-facing build and usage notes
 ```
 
@@ -119,7 +124,9 @@ PDF engine.
    |  Pdf, WinRT)   |   +-----------------------+
    +----------------+
                  |
-          System.Drawing.Printing.PrintDocument  -> Windows print spooler -> HP printer
+          System.Drawing.Printing.PrintDocument  -> Windows print spooler -> selected printer
+                                                          ^
+          PrintQueue (winspool.drv) ----------------------+  job status
 ```
 
 ### 3.1 Threading model (important)
@@ -130,11 +137,14 @@ PDF engine.
 - `RenderPage` is **synchronous** from the caller's point of view. It calls
   `Task.Run(...).GetAwaiter().GetResult()`. It is called from inside `PrintPage`, which runs on
   the UI thread. This is safe because the render task does not need the UI thread.
-- `PrintDocument.Print()` is **blocking**: the main window does not respond during a pass.
+- `PrintDocument.Print()` is **blocking**: the main window does not respond while a pass is sent.
   Cancelling is possible from the Windows "Printing" box, which runs on its own thread.
   Do not run `Print()` on a background thread without also marshalling UI updates.
 - The flip prompt uses a `TaskCompletionSource<bool>` (`_flipGate`), which is non-null only
   while waiting. Continue completes it; Reset cancels it, then awaits `_job` before resetting.
+- After `Print()` returns, `FollowQueueAsync` polls the queue every 500 ms. The queue is read on
+  the thread pool, because an unreachable network printer can be slow to answer. The window
+  responds during this time. `_queueWait` is non-null only then, and Reset cancels it.
 
 ### 3.2 State machine for a job (`RunJobAsync`)
 
@@ -143,11 +153,13 @@ start
   |
   v
 [if !FrontPassDone] PrintPass(FrontPass) -> FrontPassDone = true -> save state
+                    FollowQueueAsync (job deleted -> undo the save, cancel)
   |
   v
 [if !BackPassDone]
     if BackPass nonempty -> WaitForFlipAsync (Continue button)
     PrintPass(BackPass)  -> BackPassDone = true -> save state
+    FollowQueueAsync (job deleted -> undo the save, cancel)
   |
   v
 clear state file -> "Job complete"
@@ -158,7 +170,9 @@ Any other exception -> "Error: ..." in status and log
 
 Resume semantics: the state file records only **pass-level** completion and is first written
 when pass 1 finishes. Cancelling during pass 1 saves nothing, so the next Start is a fresh job.
-Reset or close at the flip prompt, or cancelling during pass 2, resumes at the flip prompt. Page-level resume is listed as
+Reset or close at the flip prompt, or cancelling during pass 2, resumes at the flip prompt.
+A pass is saved as soon as it is handed to Windows, so closing or resetting while the printer is
+still working keeps it as done: what was sent goes on printing. Page-level resume is listed as
 a possible enhancement in section 8.
 
 An older state file is not removed when a new job starts. If the user answers "No" (start
@@ -200,8 +214,8 @@ document (3 sheets) and change the logic if needed. Any change must be made in
 | `FilePath` | Full path of the PDF the job was created for |
 | `TotalPages` | Number of pages in the job (may be less than the PDF's real count) |
 | `ArabicOrder` | Whether the job used reversed order |
-| `FrontPassDone` | Pass 1 finished and sent to the printer |
-| `BackPassDone` | Pass 2 finished and sent to the printer |
+| `FrontPassDone` | Pass 1 handed to the print queue and not deleted from it |
+| `BackPassDone` | Pass 2 handed to the print queue and not deleted from it |
 | `SavedAt` | Timestamp, updated on each save |
 
 Storage: `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`.
@@ -260,9 +274,9 @@ match, and the order flag matches.
 | `_previewButton` | Button | Opens `PreviewForm` for the current settings |
 | `_startButton` | Button | Full job (confirm, resume check, run) |
 | `_continueButton` | Button | Completes `_flipGate` |
-| `_resetButton` | Button | Confirms (default No), then `ResetToStartup()`; also abandons a job waiting at the flip |
+| `_resetButton` | Button | Confirms (default No), then `ResetToStartup()`; also abandons a job waiting for the printer or the flip |
 | `_stepLabel` | Label (bold) | Current step, shown as the status line |
-| `_progress` | ProgressBar | Pages printed in the current pass |
+| `_progress` | ProgressBar | Pages sent, then pages the queue reports printed (moving bar if it reports none) |
 | `_log` | TextBox (multiline, read-only) | Timestamped log |
 
 Layout: a `TableLayoutPanel` (2 columns, label + content) built by `AddRow`. The log fills the
@@ -274,7 +288,7 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
 - The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
   `OpenPdfAsync`, which calls `CheckIsPdf`. A refused file leaves the current one loaded.
-- `FormClosing` asks for confirmation if the app is waiting at the flip prompt.
+- `FormClosing` asks for confirmation if the app is waiting for the printer or at the flip prompt.
 - Language and printer changes call `RememberChoices()`, which writes `AppSettings` to
   `%LOCALAPPDATA%\ManualDuplexPrinter\settings.json`. Nothing is written while `_starting`.
 - `ResetToStartup()` runs at launch and on Reset, so both give the same state. It reloads the
@@ -301,6 +315,25 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
   4. Advances the index, updates the progress bar, sets `HasMorePages`.
 - After `Print()`, fewer pages drawn than requested means it was cancelled, which raises
   `OperationCanceledException`. A cancelled print does **not** mark the pass as done.
+- Returns the queue job name, which has a random suffix so it can be found again.
+
+### 6.4.1 Following the print queue (`FollowQueueAsync`, `PrintQueue`)
+
+`PrintQueue.Find(printer, documentName)` uses `OpenPrinter`, `EnumJobs` (level 1) and
+`GetPrinter` (level 6) from `winspool.drv`, so it works for any installed printer.
+
+| What the queue shows | Result |
+|---|---|
+| Job waiting, printing or held up | Status line shows the problem or activity; keep waiting |
+| Job marked printed or complete | Pass done |
+| Job marked deleting | Pass cancelled, not saved |
+| Job gone, no problem when last seen | Pass done |
+| Job gone, had a problem when last seen | Ask "Did all the sheets of this pass print?" (default No) |
+| Queue cannot be read three times in a row | Log it and treat the pass as sent |
+
+**Limits.** "Done" means Windows finished sending the job, not that the paper is out. Page
+counts, paper out, jams and similar appear only if the driver and connection report them. A
+healthy job deleted so quickly that it is never seen as deleting counts as printed.
 
 ### 6.5 Flip prompt (`WaitForFlipAsync`)
 
@@ -317,7 +350,7 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 - `Describe(list)`: shows up to 12 page numbers, then "... (N pages)".
 - `SetRunning(bool)`: enables and disables controls during a job. Start, Preview, Browse,
   printer, paper, copies, pages, language, reverse, and Reset are disabled while running.
-  `WaitForFlipAsync` enables Continue and Reset.
+  `WaitForFlipAsync` enables Continue and Reset; `FollowQueueAsync` enables Reset.
 
 ---
 
@@ -325,9 +358,9 @@ last row (`RowStyle Percent 100`). `FlowLayoutPanel`s hold the small groups.
 
 | # | Gap | Impact | Suggested fix |
 |---|---|---|---|
-| 1 | Nothing printed on paper yet | Feed order, back-side orientation and the blank side are unconfirmed (some drivers skip blank pages) | Print a 5-page document |
+| 1 | No paper result recorded yet | Feed order, back-side orientation and the blank side are unconfirmed (some drivers skip blank pages) | Print a 5-page document |
 | 2 | Arabic order is a hypothesis | Back sides may be misaligned for Arabic | Print a 5-page document; edit `DuplexPlan.Build` |
-| 3 | `Print()` blocks the UI thread | The window does not respond during a pass; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
+| 3 | `Print()` blocks the UI thread | The window does not respond while a pass is sent; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
 | 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
 | 7 | UI is English only | Arabic users see English labels | Add resources and `RightToLeft` for Arabic |
@@ -377,7 +410,9 @@ single self-contained exe and is optional.
 10. Choose English and another printer, close and reopen the app. Both are selected again.
 11. Close the window at the flip prompt. The confirmation appears. No stops the close.
 12. Drag a PDF onto the window: it opens. Drag a text file, a renamed non-PDF and two files: each is refused with a message. Dragging during a job shows the "not allowed" cursor.
-13. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
+13. Pause the printer's queue, then start a job. The status shows the pause, no flip prompt appears, and resuming the queue lets the job continue.
+14. Delete a paused job from the queue. The app asks whether it printed; answering No marks the pass as not done.
+15. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 
 ---
 
@@ -404,6 +439,7 @@ single self-contained exe and is optional.
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
 | Flip message text | `MainForm.RunJobAsync`, the `WaitForFlipAsync` string |
+| Printer status wording | `PrintQueue.PrinterProblems`, `Problems`, `Activity` |
 | Default paper | `MainForm.LoadPaperSizes` (currently A4) |
 | Default copies | `_copiesUpDown` initializer in `MainForm` |
 | State file location | `JobState` static fields |
