@@ -385,6 +385,22 @@ public static class Strings
         "First time with this printer? Try a document of 5 pages, to check how to reload the paper.",
         "أول استخدام لهذه الطابعة؟ جرّب مستنداً من 5 صفحات لتتأكد من طريقة إعادة وضع الورق.");
 
+    // ---- What's new ------------------------------------------------------
+    public static string WhatsNewMenu => L("&What's new", "ما الجديد");
+    public static string WhatsNewTitle => L("What's new", "ما الجديد");
+    public static string WhatsNewSubtitle => L("New in this version of the app.", "الجديد في هذا الإصدار من البرنامج.");
+    public static string WhatsNewClose => L("Got it", "حسناً");
+    public static string WhatsNewNone => L("There are no notes for this version.", "لا توجد ملاحظات لهذا الإصدار.");
+    // Version 1.0.6
+    public static string WhatsNewImagesTitle => L("JPG to PDF", "تحويل JPG إلى PDF");
+    public static string WhatsNewImagesText => L(
+        "In the PDF Tools menu. Make a PDF from one or more pictures (JPG, PNG, BMP, GIF or TIFF), one per page. Choose the orientation, page size and margin, put the pages in order in the preview, then save: the PDF opens ready to print. No open file is needed.",
+        "في قائمة «أدوات PDF». أنشئ ملف PDF من صورة أو أكثر (JPG أو PNG أو BMP أو GIF أو TIFF)، كل صورة في صفحة. اختر اتجاه الصفحة وحجمها والهامش، ورتّب الصفحات في المعاينة، ثم احفظ: يُفتح الملف جاهزاً للطباعة. لا حاجة إلى فتح ملف أولاً.");
+    public static string WhatsNewDeletePreviewTitle => L("Large page view in Delete pages", "عرض الصفحة مكبّرة في «حذف صفحات»");
+    public static string WhatsNewDeletePreviewText => L(
+        "Point at a page, or move with the arrow keys, to see it large beside the list, big enough to read. Click the large page to mark it for deleting.",
+        "أشر إلى صفحة، أو تنقّل بمفاتيح الأسهم، لتظهر مكبّرة بجانب القائمة بحجم يمكن قراءته. اضغط الصفحة المكبّرة لتحديدها للحذف.");
+
     // ---- Tooltips --------------------------------------------------------
     public static string DocumentLanguageTip => L("The language of the document. It sets the page order.",
         "لغة المستند، وهي تحدد ترتيب الصفحات.");

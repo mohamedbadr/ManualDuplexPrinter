@@ -151,6 +151,8 @@ which affects **page order only**.
     ├── Dialogs.cs                   # Message dialogs with localized buttons and right-to-left layout
     ├── AboutForm.cs                 # About window: description, version, developer and email
     ├── HelpForm.cs                  # "How to use" window: the steps of a job with icons
+    ├── WhatsNew.cs                  # New features of each version, and which to show at startup
+    ├── WhatsNewForm.cs              # "What's new" window
     ├── Theme.cs                     # Colours, header band, button and menu styles shared by the windows
     ├── ProgressLine.cs              # Thin accent-coloured progress bar
     └── README.md                    # User-facing build and usage notes
@@ -395,6 +397,19 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 - The setup is not code-signed, so the download is only as trustworthy as the GitHub account.
 - Copies of version 1.0.3 and earlier have no update check and must be updated by hand once.
 
+### 5.3.1 What's new
+
+- `WhatsNew.Releases` lists the new features of each version, newest first; the texts are in `Strings`
+  (`WhatsNew...`, both languages). **Before each release, add an entry for the version `build.ps1` will
+  make** (the csproj number plus one). The GitHub release notes are still generated from commits and are
+  not shown in the app.
+- `MainForm.OnShown` calls `WhatsNew.ForStartup` with `LastSeenVersion` from `settings.json`, then saves the running
+  version there. A first install (`HelpShown` not yet set) shows "How to use" and no notes. After an update it
+  shows every version newer than the one last seen, up to the running one. With no `LastSeenVersion` (an update from
+  1.0.5 or earlier) it shows only the running version's notes. Nothing opens when there are no notes.
+- The "What's new" menu item always shows every entry in `WhatsNew.Releases`, the latest first, even one newer than the
+  running version (such as a development build before `build.ps1` raises the number), or a message if there are none.
+
 ---
 
 ## 6. UI (`MainForm.cs`)
@@ -409,6 +424,7 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
 | `_settingsMenu` > `_updateItem` | Menu item | "Check for updates", or "Install update N" once found; see 5.3. Disabled during a job |
 | `_helpItem` | Menu item | Opens `HelpForm` (F1). Also opened once by `OnShown`, until `HelpShown` is saved |
+| `_whatsNewItem` | Menu item | Opens `WhatsNewForm` with every entry, the latest first; also opened once after an update, see 5.3.1 |
 | `_aboutItem` | Menu item | Opens `AboutForm` |
 | `_tips` | ToolTip | Hints on the settings and buttons, set by `ApplyTips`. Windows shows none on a disabled control |
 | `_fileBox` | TextBox (read-only) | Shows the chosen file's path (always left to right) |
@@ -662,6 +678,10 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 21. Install a release, then publish a newer one. At the next start the app offers it: No leaves the app as it is,
     with "Install update" in Settings; Yes downloads, closes and runs the setup, and the new version number
     shows. Without internet the app starts normally and Settings > Check for updates reports the failure.
+22. What's new: start with no `settings.json`: only "How to use" opens. Set `LastSeenVersion` to the previous
+    version (or remove it) and start a build with a newer `Version` (`dotnet build -p:Version=...`): "What's new"
+    opens by itself with that version's notes, and not on the next start. The menu item opens it again, and shows the latest notes even in a plain `dotnet run`. Check it
+    in both interface languages.
 
 ---
 
@@ -689,6 +709,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 | Preview window | `PreviewForm.cs` |
 | Deleting pages, page numbers, colours | `PdfEditor.cs`, `DeletePagesForm.cs`, `PageNumbersForm.cs`, `ColorsForm.cs` |
 | JPG to PDF: page sizes, margins, placement | `ImagePdfOptions` in `PdfEditor.cs`; window in `ImagesToPdfForm.cs` |
+| "What's new" notes for a release | `WhatsNew.Releases` and its texts in `Strings.cs` |
 | Any on-screen text | `Strings.cs` (both languages) |
 | Colours and button style | `Theme.cs` |
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |

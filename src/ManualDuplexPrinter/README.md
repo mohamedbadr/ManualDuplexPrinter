@@ -59,6 +59,9 @@ The **About** item in the menu shows the version and how to contact the develope
 **How to use** in the menu (or **F1**) shows the five steps of a job with pictures. It also opens by itself
 the first time you run the app. Hold the mouse over a setting or button to see what it does.
 
+**What's new** in the menu lists the new features of each version. After an update it opens by itself once,
+showing what has been added since the version you had.
+
 ## Editing before printing
 With a file open, the **PDF Tools** menu offers three editing tools. Each saves a **new PDF** and opens it straight away,
 ready to print. The file you opened is never changed. You can use one tool after the other.
@@ -123,6 +126,7 @@ multi-page TIFF is used.
 | `Dialogs.cs` | Message dialogs in the interface language |
 | `AboutForm.cs` | About window |
 | `HelpForm.cs` | "How to use" window |
+| `WhatsNew.cs`, `WhatsNewForm.cs` | New features of each version and the "What's new" window |
 | `Theme.cs` / `ProgressLine.cs` | Shared colours and styles; progress bar |
 | `Program.cs` | Entry point |
 

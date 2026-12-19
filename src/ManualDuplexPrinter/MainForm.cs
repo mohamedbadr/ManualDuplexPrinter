@@ -34,6 +34,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
     private readonly ToolStripMenuItem _helpItem = new() { ShortcutKeys = Keys.F1 };
+    private readonly ToolStripMenuItem _whatsNewItem = new();
     private readonly ToolStripMenuItem _aboutItem = new();
     private readonly ToolTip _tips = new() { AutoPopDelay = 15000 };
     private readonly ToolStripMenuItem _showLogItem = new();
@@ -93,6 +94,7 @@ public sealed class MainForm : Form
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
     private bool _helpShown;                         // "How to use" has opened by itself before
+    private string _lastSeenVersion;                 // the version whose "What's new" was last shown
     private CancellationTokenSource _watch;          // set while the printer's own status is being read
     private TableLayoutPanel _body;                  // everything below the header
     private int _contentHeight;                      // what the body needs without the log
@@ -125,6 +127,7 @@ public sealed class MainForm : Form
         var settings = AppSettings.Load();
         Strings.Arabic = settings.ArabicInterface;
         _helpShown = settings.HelpShown;
+        _lastSeenVersion = settings.LastSeenVersion;
 
         _renderer?.Dispose();
         _renderer = null;
@@ -159,12 +162,13 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (!_helpShown)
-        {
-            ShowHelp();
-            _helpShown = true;
-            RememberChoices();
-        }
+        // A first install gets "How to use"; an update gets what is new since the version last seen.
+        var notes = WhatsNew.ForStartup(_lastSeenVersion, firstRun: !_helpShown);
+        if (!_helpShown) ShowHelp();
+        else if (notes.Length > 0) ShowWhatsNew(notes);
+        _helpShown = true;
+        _lastSeenVersion = WhatsNew.Current.ToString(3);
+        RememberChoices();
         CheckForUpdate(asked: false);
     }
 
@@ -209,6 +213,7 @@ public sealed class MainForm : Form
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
         _helpItem.Text = Strings.HelpMenu;
+        _whatsNewItem.Text = Strings.WhatsNewMenu;
         _aboutItem.Text = Strings.AboutMenu;
         _showLogItem.Text = Strings.ShowLogMenu;
         _updateItem.Text = UpdateMenuText();
@@ -368,6 +373,7 @@ public sealed class MainForm : Form
         menu.Items.Add(_pdfMenu);
         menu.Items.Add(_settingsMenu);
         menu.Items.Add(_helpItem);
+        menu.Items.Add(_whatsNewItem);
         menu.Items.Add(_aboutItem);
 
         // Docked controls are placed last-added first: menu, then header, then the rest.
@@ -446,6 +452,7 @@ public sealed class MainForm : Form
         _englishInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: false);
         _arabicInterfaceItem.Click += (_, _) => ChooseInterfaceLanguage(arabic: true);
         _helpItem.Click += (_, _) => ShowHelp();
+        _whatsNewItem.Click += (_, _) => ShowWhatsNew(WhatsNew.Releases);
         _aboutItem.Click += (_, _) => ShowAbout();
         _showLogItem.Click += (_, _) => { ShowLog(!_showLogItem.Checked); RememberChoices(); };
         _updateItem.Click += (_, _) =>
@@ -517,6 +524,18 @@ public sealed class MainForm : Form
         using var help = new HelpForm();
         help.Icon = Icon;
         help.ShowDialog(this);
+    }
+
+    private void ShowWhatsNew(WhatsNewRelease[] releases)
+    {
+        if (releases.Length == 0)
+        {
+            Dialogs.Inform(this, Strings.WhatsNewTitle, Strings.WhatsNewNone);
+            return;
+        }
+        using var whatsNew = new WhatsNewForm(releases);
+        whatsNew.Icon = Icon;
+        whatsNew.ShowDialog(this);
     }
 
     private void ShowAbout()
@@ -645,6 +664,7 @@ public sealed class MainForm : Form
         settings.ArabicInterface = Strings.Arabic;
         settings.ShowLog = _showLogItem.Checked;
         settings.HelpShown = _helpShown;
+        settings.LastSeenVersion = _lastSeenVersion;
         settings.Save();
     }
 

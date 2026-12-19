@@ -13,6 +13,8 @@ public sealed class AppSettings
     public bool ShowLog { get; set; }
     /// <summary>"How to use" opens by itself until this is set.</summary>
     public bool HelpShown { get; set; }
+    /// <summary>The version whose "What's new" was last shown (or skipped on a first install), such as "1.0.6".</summary>
+    public string LastSeenVersion { get; set; }
     /// <summary>The last layout chosen in "JPG to PDF"; null until one is chosen.</summary>
     public ImagePdfOptions ImagesToPdf { get; set; }
 
