@@ -62,10 +62,216 @@ public sealed record ColorOptions
     public Color Tint { get; init; } = Color.FromArgb(0, 70, 160);
 }
 
-/// <summary>Makes changed copies of a PDF: with pages removed, page numbers added or colours changed.</summary>
+public enum PageOrientation { Portrait, Landscape }
+
+public enum ImagePageSize { A4, Letter, Fit }
+
+public enum ImageMargin { None, Small, Big }
+
+/// <summary>How pictures are laid out when they are made into a PDF, one picture per page.</summary>
+public sealed record ImagePdfOptions
+{
+    public PageOrientation Orientation { get; init; } = PageOrientation.Portrait;
+    /// <summary>Fit makes each page the size of its picture, so the orientation is not used.</summary>
+    public ImagePageSize PageSize { get; init; } = ImagePageSize.A4;
+    public ImageMargin Margin { get; init; } = ImageMargin.None;
+
+    /// <summary>The same options with any value a settings file cannot hold replaced by its default.</summary>
+    public ImagePdfOptions Valid() => new()
+    {
+        Orientation = Enum.IsDefined(Orientation) ? Orientation : PageOrientation.Portrait,
+        PageSize = Enum.IsDefined(PageSize) ? PageSize : ImagePageSize.A4,
+        Margin = Enum.IsDefined(Margin) ? Margin : ImageMargin.None,
+    };
+
+    /// <summary>Margin around the picture, in points.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public float MarginPoints => Margin switch
+    {
+        ImageMargin.Small => 10 * 72f / 25.4f,
+        ImageMargin.Big => 20 * 72f / 25.4f,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The page for a picture of the given size, and where the picture goes on it, in points with the
+    /// origin at the top left. The picture keeps its proportions and is made as large as the space
+    /// inside the margins allows, centred. The preview and the saved PDF both use this.
+    /// </summary>
+    public (SizeF Page, RectangleF Place) Layout(SizeF picture)
+    {
+        float margin = MarginPoints;
+        if (PageSize == ImagePageSize.Fit)
+        {
+            var fitted = new SizeF(picture.Width + 2 * margin, picture.Height + 2 * margin);
+            return (fitted, new RectangleF(margin, margin, picture.Width, picture.Height));
+        }
+
+        var page = PageSize == ImagePageSize.Letter ? new SizeF(612, 792) : new SizeF(595.28f, 841.89f);
+        if (Orientation == PageOrientation.Landscape) page = new SizeF(page.Height, page.Width);
+
+        float boxWidth = page.Width - 2 * margin, boxHeight = page.Height - 2 * margin;
+        float scale = Math.Min(boxWidth / picture.Width, boxHeight / picture.Height);
+        var size = new SizeF(picture.Width * scale, picture.Height * scale);
+        return (page, new RectangleF(margin + (boxWidth - size.Width) / 2, margin + (boxHeight - size.Height) / 2, size.Width, size.Height));
+    }
+}
+
+/// <summary>A picture chosen to be made into a PDF: its upright size and a small copy for the preview.</summary>
+public sealed class PictureFile : IDisposable
+{
+    public static readonly string[] Extensions = { ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".bmp", ".gif", ".tif", ".tiff" };
+
+    private const int ExifOrientation = 0x0112;
+
+    public string FilePath { get; }
+    /// <summary>Size in points at the picture's own resolution, after turning it upright.</summary>
+    public SizeF Size { get; }
+    public Bitmap Thumbnail { get; }
+
+    private PictureFile(string path, SizeF size, Bitmap thumbnail)
+    {
+        FilePath = path;
+        Size = size;
+        Thumbnail = thumbnail;
+    }
+
+    /// <summary>Why a file cannot be used, or null if it looks like a picture.</summary>
+    public static string Check(string path)
+    {
+        string name = Path.GetFileName(path);
+        if (Directory.Exists(path) || !Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()))
+            return Strings.NotImage(name);
+        return null;
+    }
+
+    /// <summary>Reads a picture. Throws <see cref="InvalidDataException"/> with a message to show if it cannot be used.</summary>
+    public static PictureFile Load(string path, int thumbnailSize)
+    {
+        string name = Path.GetFileName(path);
+        string problem = Check(path);
+        if (problem != null) throw new InvalidDataException(problem);
+        try
+        {
+            using var stream = new MemoryStream(File.ReadAllBytes(path));
+            using var image = Image.FromStream(stream);
+            int orientation = OrientationOf(image);
+            SizeF size = SizeInPoints(image, orientation);
+
+            float scale = Math.Min(1f, (float)thumbnailSize / Math.Max(image.Width, image.Height));
+            var thumbnail = new Bitmap(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale)));
+            using (var graphics = Graphics.FromImage(thumbnail))
+            {
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(image, 0, 0, thumbnail.Width, thumbnail.Height);
+            }
+            thumbnail.RotateFlip(RotateFlipFor(orientation));
+            return new PictureFile(path, size, thumbnail);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidDataException(Strings.CouldNotRead(name, ex.Message), ex);
+        }
+        catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or ExternalException)
+        {
+            // GDI+ reports a damaged or unknown picture in these unhelpful ways.
+            throw new InvalidDataException(Strings.NotImageContent(name), ex);
+        }
+    }
+
+    /// <summary>The EXIF orientation a camera stores instead of turning the picture, 1 if there is none.</summary>
+    internal static int OrientationOf(Image image)
+    {
+        if (!image.PropertyIdList.Contains(ExifOrientation)) return 1;
+        byte[] value = image.GetPropertyItem(ExifOrientation)?.Value;
+        int orientation = value is { Length: >= 2 } ? BitConverter.ToUInt16(value, 0) : 1;
+        return orientation is >= 1 and <= 8 ? orientation : 1;
+    }
+
+    internal static RotateFlipType RotateFlipFor(int orientation) => orientation switch
+    {
+        2 => RotateFlipType.RotateNoneFlipX,
+        3 => RotateFlipType.Rotate180FlipNone,
+        4 => RotateFlipType.Rotate180FlipX,
+        5 => RotateFlipType.Rotate90FlipX,
+        6 => RotateFlipType.Rotate90FlipNone,
+        7 => RotateFlipType.Rotate270FlipX,
+        8 => RotateFlipType.Rotate270FlipNone,
+        _ => RotateFlipType.RotateNoneFlipNone,
+    };
+
+    internal static SizeF SizeInPoints(Image image, int orientation)
+    {
+        float dpiX = image.HorizontalResolution > 1 ? image.HorizontalResolution : 96;
+        float dpiY = image.VerticalResolution > 1 ? image.VerticalResolution : 96;
+        var size = new SizeF(image.Width * 72f / dpiX, image.Height * 72f / dpiY);
+        return orientation >= 5 ? new SizeF(size.Height, size.Width) : size;   // 5 to 8 are turned a quarter
+    }
+
+    public void Dispose() => Thumbnail.Dispose();
+}
+
+/// <summary>Makes PDFs: changed copies with pages removed, page numbers added or colours changed, or one from pictures.</summary>
 public static class PdfEditor
 {
     private const float PointsPerMm = 72f / 25.4f;
+
+    /// <summary>
+    /// A new document with one picture per page, in the given order. A JPEG that is already upright is
+    /// stored as it is; other pictures are turned upright and stored as PNG (JPEG for a JPEG). Runs on a worker thread.
+    /// </summary>
+    public static byte[] ImagesToPdf(IReadOnlyList<string> paths, ImagePdfOptions options)
+    {
+        var streams = new List<MemoryStream>();   // pictures are read when the document is saved
+        try
+        {
+            using var result = new PdfDocument();
+            foreach (string path in paths)
+            {
+                var (picture, size) = PictureForPdf(path);
+                streams.Add(picture);
+                var (pageSize, place) = options.Layout(size);
+
+                PdfPage page = result.AddPage();
+                page.Width = XUnit.FromPoint(pageSize.Width);
+                page.Height = XUnit.FromPoint(pageSize.Height);
+                using XImage image = XImage.FromStream(picture);
+                using XGraphics graphics = XGraphics.FromPdfPage(page);
+                graphics.DrawImage(image, place.X, place.Y, place.Width, place.Height);
+            }
+            return Save(result);
+        }
+        finally
+        {
+            foreach (var stream in streams) stream.Dispose();
+        }
+    }
+
+    private static (MemoryStream Picture, SizeF Size) PictureForPdf(string path)
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            using var input = new MemoryStream(bytes);
+            using var image = Image.FromStream(input);
+            int orientation = PictureFile.OrientationOf(image);
+            SizeF size = PictureFile.SizeInPoints(image, orientation);
+            bool jpeg = image.RawFormat.Guid == ImageFormat.Jpeg.Guid;
+            if (jpeg && orientation == 1) return (new MemoryStream(bytes), size);
+
+            using var bitmap = new Bitmap(image);
+            bitmap.RotateFlip(PictureFile.RotateFlipFor(orientation));
+            var output = new MemoryStream();
+            if (jpeg) SaveJpeg(bitmap, output, 95);
+            else bitmap.Save(output, ImageFormat.Png);
+            output.Position = 0;
+            return (output, size);
+        }
+        catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or ExternalException)
+        {
+            throw new InvalidDataException(Strings.NotImageContent(Path.GetFileName(path)), ex);
+        }
+    }
 
     /// <summary>A copy of the document without the given 1-based pages.</summary>
     public static byte[] DeletePages(byte[] pdf, IReadOnlySet<int> pages)

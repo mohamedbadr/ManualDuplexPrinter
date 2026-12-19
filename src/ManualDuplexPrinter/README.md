@@ -60,7 +60,7 @@ The **About** item in the menu shows the version and how to contact the develope
 the first time you run the app. Hold the mouse over a setting or button to see what it does.
 
 ## Editing before printing
-With a file open, the **PDF Tools** menu offers three tools. Each saves a **new PDF** and opens it straight away,
+With a file open, the **PDF Tools** menu offers three editing tools. Each saves a **new PDF** and opens it straight away,
 ready to print. The file you opened is never changed. You can use one tool after the other.
 
 - **Delete pages**: click the pages to remove (they are crossed out), or type them, such as `2, 5-7`.
@@ -75,6 +75,16 @@ ready to print. The file you opened is never changed. You can use one tool after
 
 The suggested file name says what was done, such as `Report (numbered).pdf`, `Report (pages deleted).pdf`, `Report (greyscale).pdf`.
 They work on Word files too; the result is a PDF.
+
+**JPG to PDF** (also in **PDF Tools**) needs no open file. Choose one or more pictures (JPG, PNG, BMP, GIF or TIFF),
+then set the **page orientation** (Portrait or Landscape), the **page size** (A4, US Letter, or the same size as the
+picture) and the **margin** (No margin, Small or Big). The first time these are Portrait, A4 and No margin; after
+that the app remembers your last choice. The preview shows every page and changes as soon as you change an option.
+Add more pictures with the **+** page after the others (or drag them onto the window), drag a page to put it in a
+different place, and click the **×** in a page's corner to remove it.
+**Convert and save** asks where to save the PDF, then opens it ready to print. Each picture fills its page as far as
+the margins allow, keeping its shape. Phone photos are turned upright. Only the first frame of a GIF or a
+multi-page TIFF is used.
 
 ## How a job runs
 1. **Browse** for a PDF or Word file (`.docx`, `.doc`, `.docm`), or drag one onto the dashed drop area (anywhere on the window works).
@@ -99,13 +109,13 @@ They work on Word files too; the result is a PDF.
 | File | Purpose |
 |---|---|
 | `MainForm.cs` | Window, job flow, reset, flip confirmation, logging |
-| `AppSettings.cs` | Remembered language and printer |
+| `AppSettings.cs` | Remembered languages, printer, log and JPG to PDF choices |
 | `PdfPageRenderer.cs` | Opens PDFs, counts pages, renders pages (Windows.Data.Pdf) |
 | `WordConverter.cs` | Turns a Word file into a PDF using Microsoft Word |
 | `DuplexPlan.cs` | Page sequences for each pass, page placement, and saved job state |
 | `PreviewForm.cs` | Sheet-by-sheet preview window |
-| `PdfEditor.cs` | Deletes pages, adds page numbers, changes colours (PDFsharp) |
-| `DeletePagesForm.cs` / `PageNumbersForm.cs` / `ColorsForm.cs` | Windows for those three tools |
+| `PdfEditor.cs` | Deletes pages, adds page numbers, changes colours, makes a PDF from pictures (PDFsharp) |
+| `DeletePagesForm.cs` / `PageNumbersForm.cs` / `ColorsForm.cs` / `ImagesToPdfForm.cs` | Windows for those tools |
 | `PrintQueue.cs` | Reads job status from the selected printer's Windows queue |
 | `UpdateChecker.cs` | Finds and downloads a newer release from GitHub |
 | `Strings.cs` | All on-screen text in English and Arabic |

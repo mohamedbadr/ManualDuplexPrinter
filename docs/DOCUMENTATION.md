@@ -14,7 +14,9 @@ recorded here. Completing a resumed job has not been verified. Word conversion w
 window with 5-page `.docx` and `.doc` files, a protected one and a fake one; opening and printing a
 Word file in the app itself has not been tried. Deleting pages and adding page numbers were checked with
 generated PDFs (rotated and cropped pages, both numbering languages, saving and reloading through the real
-windows), not with documents from other programs, a Word file, or on paper. The update check and download
+windows), not with documents from other programs, a Word file, or on paper. JPG to PDF was checked with generated
+pictures (a sideways phone photo with an EXIF rotation, a transparent PNG, a damaged file) for every page size and
+margin, and its window in both languages; not with real camera photos, from the menu end to end, or on paper. The update check and download
 were tested against a local stand-in for GitHub, and the release steps of `build.ps1` with stand-ins for the
 tools. No real release has been made, and updating an installed copy has not been tried.
 
@@ -91,6 +93,11 @@ which affects **page order only**.
 
 - "move these two features to the menu, create topic "PDF Tools" and make these options under this"
 
+- "I want to add a new feature to convert jpg to pdf, I want it similar to this feature on https://www.ilovepdf.com/jpg_to_pdf":
+  one or more pictures; page orientation, page size and margin (No margin, Small, Big), by default Portrait, A4 and
+  No margin; a real-time preview of the result; every change remembered as the next default; the PDF saved to disk and
+  loaded ready to print (2026-12-19).
+
 - "if I shared old version with a user I want the application to check if update is released and download it".
   The repository was then made public: "do the necessary update so that the build script add the release to
   github and it would be available for download and update the application to check for the latest version"
@@ -131,11 +138,12 @@ which affects **page order only**.
     ├── WordConverter.cs             # Word file to PDF bytes, using the installed Microsoft Word
     ├── app.ico                      # Exe and window icon (16 to 256 px)
     ├── PreviewForm.cs               # Sheet-by-sheet preview window
-    ├── PdfEditor.cs                 # Delete pages, add page numbers, change colours, page-list text (PDFsharp)
+    ├── PdfEditor.cs                 # Delete pages, add page numbers, change colours, pictures to PDF, page-list text (PDFsharp)
     ├── DeletePagesForm.cs           # Choosing pages to delete
     ├── PageNumbersForm.cs           # Page number options with preview
     ├── ColorsForm.cs                # Colour options (greyscale, black and white, tint) with preview
-    ├── AppSettings.cs               # Remembered language and printer (JSON)
+    ├── ImagesToPdfForm.cs           # JPG to PDF: pictures, their order and page layout, with a live preview
+    ├── AppSettings.cs               # Remembered languages, printer, log, and JPG to PDF layout (JSON)
     ├── DuplexPlan.cs                # DuplexPlan (page sequences), PageLayout (placement), JobState (JSON)
     ├── PrintQueue.cs                # Reads a job's status from the selected printer's Windows queue
     ├── UpdateChecker.cs             # Finds and downloads a newer GitHub release
@@ -342,6 +350,28 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
   (quality 90). Text becomes a picture. The preview uses the same `Recolor`. True colorization of a black and
   white original is not attempted; it would need an AI model. Added by request in v1.0.4; checked headlessly
   on a generated PDF, not on paper.
+- **JPG to PDF** (`MainForm.ImagesToPdf`, window `ImagesToPdfForm`) needs no open file. It asks for pictures first
+  (JPG, PNG, BMP, GIF, TIFF; `PictureFile.Check` goes by extension, `PictureFile.Load` refuses what GDI+ cannot read),
+  then shows the window, then the Save dialog (suggesting the first picture's name with `.pdf`), then saves and opens
+  the result through `MainForm.SaveAndOpenAsync`, which the other tools use too. Cancelling the Save dialog returns
+  to the window with the pictures kept.
+- The window's options follow iLovePDF's look: orientation and margin are cards with a small drawing (`ChoiceCard`, a
+  radio button painted by hand, so arrow keys still move between them), page size is a drop-down. Pages are reordered
+  by dragging one over another: it takes that page's place at once, and Escape or a drop outside the pages puts it
+  back. Holding it near the top or bottom edge scrolls. There are no buttons beside the
+  pages: an empty dashed page with a "+" (`AddTile`, always the last control in the list) asks for more pictures, and
+  each page has a small × in its top corner that removes it (Delete also removes the selected page).
+- `ImagePdfOptions.Layout` is the single source for page size and picture placement; the window's page tiles and
+  `PdfEditor.ImagesToPdf` both use it. A4 is 595.28 × 841.89 pt, US Letter 612 × 792 pt, swapped for landscape. Fit
+  makes the page the picture's size at its own resolution (96 dpi if it has none) plus the margins, and ignores the
+  orientation (greyed out). Margins: none, Small 10 mm, Big 20 mm. The picture keeps its proportions and is scaled,
+  up or down, to the largest size inside the margins, centred.
+- Pictures are turned upright from their EXIF orientation (phone photos). An upright JPEG is embedded unchanged;
+  a turned JPEG is re-encoded as JPEG (quality 95); other formats are stored as PNG. Only the first frame of a GIF
+  or multi-page TIFF is used. The preview uses thumbnails of at most 300 px.
+- The layout is saved to `settings.json` (`ImagesToPdf`) as soon as it changes, even if the window is then
+  cancelled, and shown the next time. `ImagePdfOptions.Valid` replaces values a hand-edited file cannot hold.
+  `MainForm.RememberChoices` loads the file before saving, so it keeps this value.
 
 ---
 
@@ -368,6 +398,7 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 | Field | Type | Purpose |
 |---|---|---|
 | `_pdfMenu` > `_deletePagesItem` / `_numberPagesItem` / `_colorsItem` | Menu items | "PDF Tools": open `DeletePagesForm` / `PageNumbersForm` / `ColorsForm`; see 5.2. Disabled during a job |
+| `_pdfMenu` > `_imagesItem` | Menu item | "JPG to PDF...": choose pictures, then `ImagesToPdfForm`; see 5.2. Works with no file open. Disabled during a job |
 | `_settingsMenu` > `_interfaceMenu` | Menu items | Interface language: `_englishInterfaceItem` / `_arabicInterfaceItem`, the current one ticked. Disabled during a job |
 | `_settingsMenu` > `_showLogItem` | Menu item | Ticked while the log is shown; `ShowLog` hides `_logFrame`. Saved as `ShowLog` (default off). Works during a job |
 | `_settingsMenu` > `_updateItem` | Menu item | "Check for updates", or "Install update N" once found; see 5.3. Disabled during a job |
@@ -613,6 +644,13 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
     saved file matches the preview in both numbering languages. Do this from a Word file once.
 19b. Change colours: greyscale, black and white and tint on a coloured and a scanned document; the preview
     matches the saved file, page count and sizes are unchanged, and the original is unchanged.
+19c. JPG to PDF with no file open: choose a portrait phone photo, a landscape photo and a PNG. The window shows
+    Portrait, A4, No margin the first time. Change each option: every page in the preview changes at once, and Fit
+    greys out the orientation cards. Reorder by dragging a page (it never goes after the + page), press Escape during a drag (the
+    page goes back), remove with the × and with Delete, add with the + page and by dropping pictures; a text file and a damaged
+    `.jpg` are refused with a message. Cancel the Save dialog: the window comes back as it was. Save: the PDF opens
+    with one page per picture, matching the preview, the photos upright. Reopen the tool (and the app): the last
+    options are selected. Change the printer or language afterwards: the options are still remembered.
 20. Print a full English job with 5 pages on paper. Page 2 is behind 1, 4 behind 3, and the back of 5 is blank. The back sides are the right way up and text is at its real size.
 21. Install a release, then publish a newer one. At the next start the app offers it: No leaves the app as it is,
     with "Install update" in Settings; Yes downloads, closes and runs the setup, and the new version number
@@ -643,6 +681,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 | Page size and position on paper | `PageLayout.Place` |
 | Preview window | `PreviewForm.cs` |
 | Deleting pages, page numbers, colours | `PdfEditor.cs`, `DeletePagesForm.cs`, `PageNumbersForm.cs`, `ColorsForm.cs` |
+| JPG to PDF: page sizes, margins, placement | `ImagePdfOptions` in `PdfEditor.cs`; window in `ImagesToPdfForm.cs` |
 | Any on-screen text | `Strings.cs` (both languages) |
 | Colours and button style | `Theme.cs` |
 | Developer name and email | `AboutForm` constants; also `Company` and `Copyright` in the csproj |

@@ -16,6 +16,7 @@ public static class Theme
     public static readonly Color Border = Color.FromArgb(209, 213, 219);
     public static readonly Color Surface = Color.FromArgb(249, 250, 251);
     public static readonly Color Disabled = Color.FromArgb(229, 231, 235);
+    public static readonly Color Danger = Color.FromArgb(220, 38, 38);
 
     /// <summary>The blue band behind a window's title.</summary>
     public static void PaintHeader(Control header, PaintEventArgs e)

@@ -30,6 +30,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _deletePagesItem = new();
     private readonly ToolStripMenuItem _numberPagesItem = new();
     private readonly ToolStripMenuItem _colorsItem = new();
+    private readonly ToolStripMenuItem _imagesItem = new();
     private readonly ToolStripMenuItem _settingsMenu = new();
     private readonly ToolStripMenuItem _interfaceMenu = new();
     private readonly ToolStripMenuItem _helpItem = new() { ShortcutKeys = Keys.F1 };
@@ -203,6 +204,8 @@ public sealed class MainForm : Form
         _numberPagesItem.ToolTipText = Strings.AddPageNumbersTip;
         _colorsItem.Text = Strings.ChangeColors;
         _colorsItem.ToolTipText = Strings.ChangeColorsTip;
+        _imagesItem.Text = Strings.ImagesToPdf;
+        _imagesItem.ToolTipText = Strings.ImagesToPdfTip;
         _settingsMenu.Text = Strings.SettingsMenu;
         _interfaceMenu.Text = Strings.InterfaceMenu;
         _helpItem.Text = Strings.HelpMenu;
@@ -361,7 +364,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_showLogItem);
         _settingsMenu.DropDownItems.Add(_updateItem);
         var menu = new MenuStrip { Renderer = Theme.MenuRenderer(), BackColor = Color.White, ForeColor = Theme.Ink, Padding = new Padding(Px(16), Px(3), Px(16), Px(3)) };
-        _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem, _colorsItem });
+        _pdfMenu.DropDownItems.AddRange(new ToolStripItem[] { _deletePagesItem, _numberPagesItem, _colorsItem, new ToolStripSeparator(), _imagesItem });
         menu.Items.Add(_pdfMenu);
         menu.Items.Add(_settingsMenu);
         menu.Items.Add(_helpItem);
@@ -454,6 +457,7 @@ public sealed class MainForm : Form
         _deletePagesItem.Click += (_, _) => DeletePages();
         _numberPagesItem.Click += (_, _) => AddPageNumbers();
         _colorsItem.Click += (_, _) => ChangeColors();
+        _imagesItem.Click += (_, _) => ImagesToPdf();
         DragEnter += (_, e) =>
         {
             e.Effect = CanDrop(e) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -634,14 +638,14 @@ public sealed class MainForm : Form
     private void RememberChoices()
     {
         if (_starting) return;
-        new AppSettings
-        {
-            Arabic = _arabicRadio.Checked,
-            Printer = _printerCombo.SelectedItem as string,
-            ArabicInterface = Strings.Arabic,
-            ShowLog = _showLogItem.Checked,
-            HelpShown = _helpShown,
-        }.Save();
+        // Loaded first, so that choices saved elsewhere (such as in "JPG to PDF") are kept.
+        var settings = AppSettings.Load();
+        settings.Arabic = _arabicRadio.Checked;
+        settings.Printer = _printerCombo.SelectedItem as string;
+        settings.ArabicInterface = Strings.Arabic;
+        settings.ShowLog = _showLogItem.Checked;
+        settings.HelpShown = _helpShown;
+        settings.Save();
     }
 
     // ---- Reset ----------------------------------------------------------
@@ -820,21 +824,55 @@ public sealed class MainForm : Form
             if (form.ShowDialog(this) != DialogResult.OK) return;
             string tag;
             (change, done, tag) = choice();
-            output = ChooseOutput(tag);
+            output = ChooseOutput(Path.Combine(Path.GetDirectoryName(_filePath),
+                Strings.EditedName(Path.GetFileNameWithoutExtension(_filePath), tag)));
         }
         while (output == null);
 
-        bool saved = false;
-        SetRunning(true);
-        try
+        await SaveAndOpenAsync(output, done, async () =>
         {
-            SetStep(Strings.SavingPdf);
             // The page numbers chosen belong to the file as it was opened.
             if (_wordPdf == null && File.GetLastWriteTimeUtc(_filePath) != _fileModified)
                 throw new IOException(Strings.ChangedSinceOpened);
 
             byte[] source = _wordPdf ?? await File.ReadAllBytesAsync(_filePath);
-            await Task.Run(() => File.WriteAllBytes(output, change(source)));
+            return await Task.Run(() => change(source));
+        });
+    }
+
+    /// <summary>
+    /// "JPG to PDF": pictures are chosen, laid out and saved as a new PDF, which is then opened, ready to
+    /// print. No open file is needed. Cancelling the save returns to the window with the pictures kept.
+    /// </summary>
+    private async void ImagesToPdf()
+    {
+        using var dialog = new OpenFileDialog { Filter = Strings.ImageFilter, Title = Strings.ChooseImagesTitle, Multiselect = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        using var form = new ImagesToPdfForm(dialog.FileNames) { Icon = Icon };
+        string output;
+        do
+        {
+            if (form.ShowDialog(this) != DialogResult.OK) return;
+            output = ChooseOutput(Path.ChangeExtension(form.Paths[0], ".pdf"));
+        }
+        while (output == null);
+
+        var paths = form.Paths;
+        var options = form.Options;
+        await SaveAndOpenAsync(output, Strings.ImagesLog(paths.Count), () => Task.Run(() => PdfEditor.ImagesToPdf(paths, options)));
+    }
+
+    /// <summary>Makes the new PDF, writes it and opens it. A failure is reported, and the current file stays loaded.</summary>
+    private async Task SaveAndOpenAsync(string output, string done, Func<Task<byte[]>> make)
+    {
+        bool saved = false;
+        SetRunning(true);
+        try
+        {
+            SetStep(Strings.SavingPdf);
+            byte[] pdf = await make();
+            await Task.Run(() => File.WriteAllBytes(output, pdf));
             Log(done);
             Log(Strings.SavedAs(output));
             saved = true;
@@ -853,8 +891,8 @@ public sealed class MainForm : Form
         if (saved) await OpenFileAsync(output);
     }
 
-    /// <summary>Where to save the changed copy, or null if cancelled. The opened file is not replaced.</summary>
-    private string ChooseOutput(string tag)
+    /// <summary>Where to save the new PDF, or null if cancelled. The opened file is not replaced.</summary>
+    private string ChooseOutput(string suggested)
     {
         while (true)
         {
@@ -863,11 +901,12 @@ public sealed class MainForm : Form
                 Title = Strings.SaveTitle,
                 Filter = Strings.PdfFilter,
                 DefaultExt = "pdf",
-                InitialDirectory = Path.GetDirectoryName(_filePath),
-                FileName = Strings.EditedName(Path.GetFileNameWithoutExtension(_filePath), tag),
+                InitialDirectory = Path.GetDirectoryName(suggested),
+                FileName = Path.GetFileName(suggested),
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return null;
-            if (!string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_filePath), StringComparison.OrdinalIgnoreCase))
+            if (_filePath.Length == 0 ||
+                !string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_filePath), StringComparison.OrdinalIgnoreCase))
                 return dialog.FileName;
             Dialogs.Warn(this, Strings.SaveTitle, Strings.KeepOriginal);
         }

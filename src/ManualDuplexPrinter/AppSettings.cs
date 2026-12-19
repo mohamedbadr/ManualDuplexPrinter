@@ -13,6 +13,8 @@ public sealed class AppSettings
     public bool ShowLog { get; set; }
     /// <summary>"How to use" opens by itself until this is set.</summary>
     public bool HelpShown { get; set; }
+    /// <summary>The last layout chosen in "JPG to PDF"; null until one is chosen.</summary>
+    public ImagePdfOptions ImagesToPdf { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

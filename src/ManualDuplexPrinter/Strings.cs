@@ -91,7 +91,37 @@ public static class Strings
         _ => L("greyscale", "رمادي"),
     };
 
-    public static string DeleteHint => L("Click a page to mark it for deletion; click it again to keep it.",
+    public static string ImagesToPdf => L("JPG to PDF...", "تحويل JPG إلى PDF...");
+    public static string ImagesToPdfTip => L("Make a PDF from one or more pictures (JPG, PNG, BMP, GIF or TIFF), one per page, and open it for printing. No open file is needed.",
+        "أنشئ ملف PDF من صورة أو أكثر (JPG أو PNG أو BMP أو GIF أو TIFF)، صورة في كل صفحة، ثم افتحه للطباعة. لا يلزم فتح ملف أولاً.");
+    public static string ChooseImagesTitle => L("Choose pictures", "اختر الصور");
+    public static string ImageFilter =>
+        L("Pictures", "الصور") + " (*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff)|*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff|" +
+        L("JPG pictures", "صور JPG") + " (*.jpg;*.jpeg)|*.jpg;*.jpeg;*.jpe;*.jfif";
+    public static string OrientationLabel => L("Page orientation:", "اتجاه الصفحة:");
+    public static string Portrait => L("Portrait", "طولي");
+    public static string Landscape => L("Landscape", "عرضي");
+    public static string ImagePageSizeLabel => L("Page size:", "حجم الصفحة:");
+    public static string SizeA4 => L("A4 (210 × 297 mm)", "ورق A4 بمقاس 210 × 297 مم");
+    public static string SizeLetter => L("US Letter (216 × 279 mm)", "ورق Letter الأمريكي بمقاس 216 × 279 مم");
+    public static string SizeFit => L("Same size as the picture", "بحجم الصورة نفسه");
+    public static string MarginNone => L("No margin", "بدون هامش");
+    public static string MarginBig => L("Big", "كبير");
+    public static string AddImages => L("Add pictures...", "إضافة صور...");
+    public static string RemoveImage => L("Remove this page", "إزالة هذه الصفحة");
+    public static string ImagesHint => L("Click + or drag pictures onto this window to add pages. Drag a page to change the order, and click × on a page to remove it. Your layout choices are remembered.",
+        "اضغط + أو اسحب الصور إلى هذه النافذة لإضافة صفحات. اسحب صفحة لتغيير ترتيبها، واضغط × على الصفحة لإزالتها. تُحفظ اختياراتك للمرة القادمة.");
+    public static string ImageCount(int count) => L($"{count} picture(s), one per page.", $"عدد الصور: {count}، صورة في كل صفحة.");
+    public static string NoImages => L("Add at least one picture.", "أضف صورة واحدة على الأقل.");
+    public static string LoadingImages => L("Reading the pictures...", "جارٍ قراءة الصور...");
+    public static string MakePdfAndSave => L("Convert and save...", "تحويل وحفظ...");
+    public static string NotImage(string name) => L($"'{name}' is not a picture. Use JPG, PNG, BMP, GIF or TIFF.",
+        $"«{name}» ليس صورة. استخدم JPG أو PNG أو BMP أو GIF أو TIFF.");
+    public static string NotImageContent(string name) => L($"'{name}' has a picture's name, but it cannot be read as a picture.",
+        $"«{name}» يحمل اسم صورة لكن لا يمكن قراءته كصورة.");
+    public static string ImagesLog(int count) => L($"Made a PDF from {count} picture(s).", $"أُنشئ ملف PDF من الصور، وعددها {count}.");
+
+    public static string DeleteHint =>L("Click a page to mark it for deletion; click it again to keep it.",
         "اضغط على الصفحة لتحديدها للحذف، واضغط مرة أخرى للإبقاء عليها.");
     public static string PagesToDelete => L("Pages to delete (for example 2, 5-7):", "الصفحات المراد حذفها (مثال: 2، 5-7):");
     public static string DeleteCount(int delete, int keep) => L($"{delete} page(s) will be deleted, {keep} will remain.",
