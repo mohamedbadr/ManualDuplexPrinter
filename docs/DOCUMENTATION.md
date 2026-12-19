@@ -339,6 +339,12 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
   since it was opened is not edited. A Word file is edited from its converted PDF.
   The suggested name is `name (tag).pdf`, the tag being pages deleted, numbered, greyscale, black and white or tinted.
 - `DeletePages` copies the kept pages into a new document, so document-level items such as bookmarks can be lost.
+- `DeletePagesForm` shows the pages as small pictures (24 dpi) and, beside them (mirrored in Arabic), the page under
+  the pointer or the keyboard focus shown large (`PagePreview`), because the small pictures are too small to read.
+  The large page appears at once from the small picture, fading and growing in over the last one (180 ms), and
+  120 ms after the pointer rests it is redrawn sharp at the preview's own size (at most 300 dpi). The last six
+  sharp pages are kept. Clicking the large page marks or keeps it, like clicking its small picture. Added by
+  request in place of a zoom on hover, which would cover the neighbouring pages.
 - `AddPageNumbers` appends to each page. `NumberOutline` builds the number as a GDI+ outline in Arial, placed
   on the page as seen; the preview and the output both use it. Outlines give Arabic shaping and need no PDF
   font. `Stamp` maps them through the crop box and rotation.
@@ -637,7 +643,8 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 17. Open a `.docx` (Arabic, and English) and a `.doc`: the page count and Preview match Word, and no
     `WINWORD` process is left behind. A protected document and a renamed non-Word file are refused. With
     the same document already open in Word, it opens in the app and stays open in Word.
-18. Delete pages: click pages and type a list such as `2, 5-7`; both stay in step, and all pages cannot be
+18. Delete pages: point at pages and move with the arrow keys; the large page follows, fades in and turns sharp,
+    and its text can be read. Click pages (small and large) and type a list such as `2, 5-7`; all three stay in step, and all pages cannot be
     deleted. Cancel the Save dialog: the choices are still there. Save: the new file loads with the lower page
     count and the original is unchanged. Choosing the original's name is refused.
 19. Add page numbers to a real Arabic and a real English document (also a scanned or landscape one): the

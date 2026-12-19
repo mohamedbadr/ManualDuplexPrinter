@@ -63,7 +63,8 @@ the first time you run the app. Hold the mouse over a setting or button to see w
 With a file open, the **PDF Tools** menu offers three editing tools. Each saves a **new PDF** and opens it straight away,
 ready to print. The file you opened is never changed. You can use one tool after the other.
 
-- **Delete pages**: click the pages to remove (they are crossed out), or type them, such as `2, 5-7`.
+- **Delete pages**: point at a page to see it large beside the list, then click the pages to remove (they are
+  crossed out), or type them, such as `2, 5-7`.
 - **Add page numbers**: choose the position (top or bottom; left, centre or right), the margin, numbers in
   English or Arabic, the text (`1`, `1 / 10`, `Page 1`, `Page 1 of 10`), the first number, the range of pages,
   the size and bold. **Opposite side on even pages** is for book-like printing. The preview shows each page.

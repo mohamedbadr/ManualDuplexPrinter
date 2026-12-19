@@ -121,8 +121,8 @@ public static class Strings
         $"«{name}» يحمل اسم صورة لكن لا يمكن قراءته كصورة.");
     public static string ImagesLog(int count) => L($"Made a PDF from {count} picture(s).", $"أُنشئ ملف PDF من الصور، وعددها {count}.");
 
-    public static string DeleteHint =>L("Click a page to mark it for deletion; click it again to keep it.",
-        "اضغط على الصفحة لتحديدها للحذف، واضغط مرة أخرى للإبقاء عليها.");
+    public static string DeleteHint =>L("Point at a page to see it large on the side. Click it (small or large) to mark it for deletion; click it again to keep it.",
+        "مرّر المؤشر على الصفحة لتظهر مكبّرة بجانب القائمة. اضغط عليها (صغيرة أو مكبّرة) لتحديدها للحذف، واضغط مرة أخرى للإبقاء عليها.");
     public static string PagesToDelete => L("Pages to delete (for example 2, 5-7):", "الصفحات المراد حذفها (مثال: 2، 5-7):");
     public static string DeleteCount(int delete, int keep) => L($"{delete} page(s) will be deleted, {keep} will remain.",
         $"عدد الصفحات المحذوفة: {delete}، الباقية: {keep}.");
@@ -130,6 +130,9 @@ public static class Strings
         $"استخدم أرقام صفحات من 1 إلى {count}، مثل 2، 5-7.");
     public static string CannotDeleteAll => L("At least one page must remain.", "يجب أن تبقى صفحة واحدة على الأقل.");
     public static string PageCaption(int page) => L($"Page {page}", $"الصفحة {page}");
+    public static string PreviewCaption(int page, bool marked) => marked
+        ? L($"Page {page}: will be deleted", $"الصفحة {page}: ستُحذف")
+        : L($"Page {page}", $"الصفحة {page}");
     public static string DeleteAndSave => L("Delete and save...", "حذف وحفظ...");
 
     public static string PositionLabel => L("Position:", "الموضع:");
