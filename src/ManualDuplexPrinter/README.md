@@ -93,11 +93,13 @@ multi-page TIFF is used.
 ## How a job runs
 1. **Browse** for a PDF or Word file (`.docx`, `.doc`, `.docm`), or drag one onto the dashed drop area (anywhere on the window works).
    One file at a time. The page count is detected automatically. A Word file takes a few seconds, while Word prepares it.
-2. Choose the **document language**: **Arabic** (the default) or **English**. Both print in the same order,
-   so the finished pages come out ready to read. Leave "Reverse page order" off unless your printer
-   gives you the finished pages in the opposite order.
+2. Choose the **document language**: **Arabic** (the default) or **English**. Both print in the same order.
    The app remembers it, and your printer, for next time.
 3. Check the printer, paper and **Pages to print** (lower it to correct the count). One copy is printed.
+   The first time you choose a printer, the app asks whether it puts pages out **face down** (printed side
+   down, as most laser printers do) or **face up**. Your answer is remembered for that printer and shown
+   under **Pages come out**; change it there at any time, or click the question-mark icon beside that label to
+   be asked again. It sets the order of the back sides.
 4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
 5. **Start job**. You confirm once, then:
    - Pass 1 prints the odd pages. The app then shows what the printer's queue reports (such as
@@ -105,7 +107,8 @@ multi-page TIFF is used.
    - When all the sheets are out, flip and reload the stack, then click **Continue (stack flipped)**.
      You do not have to wait for the app: if your printer says it has finished, the status says so, but
      some printers are very late saying it.
-   - Pass 2 prints the even pages, last first.
+   - Pass 2 prints the even pages: last first on a face-down printer, first first on a face-up one.
+     On a face-up printer, turn the finished stack over so that page 1 is on top.
 6. **Reset** asks for confirmation, then returns the app to how it was at startup. While waiting for the printer or at
    the flip step it also abandons the current job; you can resume it by starting the same file again.
 7. To cancel while pages are printing, use **Cancel** on the Windows "Printing" box, the print
@@ -129,6 +132,7 @@ multi-page TIFF is used.
 | `AboutForm.cs` | About window |
 | `HelpForm.cs` | "How to use" window |
 | `WhatsNew.cs`, `WhatsNewForm.cs` | New features of each version and the "What's new" window |
+| `PrinterFacingForm.cs`, `IconButton.cs` | The face down / face up question and the icon that opens it |
 | `Theme.cs` / `ProgressLine.cs` | Shared colours and styles; progress bar |
 | `Program.cs` | Entry point |
 
@@ -136,12 +140,13 @@ multi-page TIFF is used.
 - **Word files** need Microsoft Word on the computer. The app takes the file as last saved: save your changes
   first, and open it again in the app if you edit it. Password-protected documents cannot be opened. Check
   **Preview** before printing. If a file changes after pass 1, that job cannot be resumed.
-- **Odd page counts.** Pass 2 starts with a blank side for the last sheet, so reload the
-  whole stack.
+- **Odd page counts.** The last sheet gets a blank back, so reload the whole stack. On a face-down
+  printer pass 2 starts with that blank; on a face-up printer it ends with it.
 - **Page size.** Pages print at their real size, centred, and shrink only if larger than
   the paper. Content very close to the paper edge may be cut off by the printer.
 - **Check your printer once** with a short document of 5 pages (3 sheets). The preview
-  assumes the sheet printed last is fed first in pass 2, and cannot show whether the back
+  follows your **Pages come out** answer (face down: the sheet printed last goes back in first; face up:
+  the sheet printed first does), and cannot show whether the back
   side comes out upside down. The flip is assumed to be on the long edge.
 - **Printer status** comes from the Windows print queue of the printer you selected. How much it
   shows depends on that printer's driver: some report no page count or paper problems. A job
@@ -152,5 +157,5 @@ multi-page TIFF is used.
   deleted may lose its bookmarks. Page numbers are drawn as shapes, so they cannot be searched or selected.
 - **Resume** reprints the pass that was interrupted. Completed passes are not reprinted.
 - Page count can only be lowered below the detected total, not raised.
-- Saved progress (`job-state.json`) and your remembered choices (`settings.json`) are stored in
-  `%LOCALAPPDATA%\ManualDuplexPrinter\`.
+- Saved progress (`job-state.json`) and your remembered choices (`settings.json`, including each
+  printer's face down / face up answer) are stored in `%LOCALAPPDATA%\ManualDuplexPrinter\`.

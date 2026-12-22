@@ -48,7 +48,10 @@ public sealed class MainForm : Form
 
     private readonly RadioButton _englishRadio = new() { AutoSize = true };
     private readonly RadioButton _arabicRadio = new() { AutoSize = true };
-    private readonly CheckBox _reverseCheck = new() { AutoSize = true };
+    private readonly RadioButton _faceDownRadio = new() { AutoSize = true, Checked = true };
+    private readonly RadioButton _faceUpRadio = new() { AutoSize = true };
+    // A question-mark icon beside "Pages come out:" that asks the face down / face up question again.
+    private readonly IconButton _facingAskButton = new("\uE9CE");   // a question mark in a circle
 
     private readonly ComboBox _printerCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _paperCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DisplayMember = "PaperName" };
@@ -93,6 +96,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource _queueWait;     // set only while following a pass in the print queue
     private Task _job = Task.CompletedTask;
     private bool _starting;                          // true while startup values are being applied
+    private bool _showingFacing;                     // true while the face up/down choice is set from settings
     private bool _helpShown;                         // "How to use" has opened by itself before
     private string _lastSeenVersion;                 // the version whose "What's new" was last shown
     private CancellationTokenSource _watch;          // set while the printer's own status is being read
@@ -137,8 +141,8 @@ public sealed class MainForm : Form
 
         _arabicRadio.Checked = settings.Arabic;
         _englishRadio.Checked = !settings.Arabic;
-        _reverseCheck.Checked = false;
         LoadPrinters(settings.Printer);
+        ShowFacing(ask: false);
 
         _pagesUpDown.Value = 1;
         _pagesUpDown.Maximum = 1;
@@ -169,6 +173,7 @@ public sealed class MainForm : Form
         _helpShown = true;
         _lastSeenVersion = WhatsNew.Current.ToString(3);
         RememberChoices();
+        ShowFacing(ask: true);   // a printer never asked about, such as on a first install
         CheckForUpdate(asked: false);
     }
 
@@ -223,7 +228,9 @@ public sealed class MainForm : Form
         _browseButton.Text = Strings.Browse;
         _englishRadio.Text = Strings.English;
         _arabicRadio.Text = Strings.ArabicDocument;
-        _reverseCheck.Text = Strings.ReverseOrder;
+        _faceDownRadio.Text = Strings.FaceDown;
+        _faceUpRadio.Text = Strings.FaceUp;
+        _facingAskButton.AccessibleName = Strings.FacingTitle;   // read out instead of the icon character
         _previewButton.Text = Strings.Preview;
         _startButton.Text = Strings.StartJob;
         _continueButton.Text = Strings.Continue;
@@ -242,7 +249,9 @@ public sealed class MainForm : Form
     {
         _tips.SetToolTip(_englishRadio, Strings.DocumentLanguageTip);
         _tips.SetToolTip(_arabicRadio, Strings.DocumentLanguageTip);
-        _tips.SetToolTip(_reverseCheck, Strings.ReverseOrderTip);
+        _tips.SetToolTip(_faceDownRadio, Strings.FacingTip);
+        _tips.SetToolTip(_faceUpRadio, Strings.FacingTip);
+        _tips.SetToolTip(_facingAskButton, Strings.FacingAskTip);
         _tips.SetToolTip(_printerCombo, Strings.PrinterTip);
         _tips.SetToolTip(_paperCombo, Strings.PaperTip);
         // The number box is covered by its own parts, which each need the tip.
@@ -274,6 +283,7 @@ public sealed class MainForm : Form
         Theme.Primary(_startButton);
         Theme.Primary(_continueButton);
         Theme.Secondary(_resetButton);
+        _facingAskButton.Size = new Size(Px(28), Px(28));
         foreach (var button in new[] { _browseButton, _previewButton, _startButton, _continueButton, _resetButton })
         {
             button.AutoSize = true;
@@ -289,14 +299,15 @@ public sealed class MainForm : Form
 
         var languagePanel = Flow(_englishRadio, _arabicRadio);
         var pagesPanel = Flow(_pagesUpDown, _pageCountLabel);
+        var facingPanel = Flow(_faceDownRadio, _faceUpRadio);
 
         AddRow(root, () => Strings.FileLabel, filePanel);
         _dropZone.Height = Px(52);
         _dropZone.Margin = new Padding(Px(3), Px(4), Px(3), Px(8));
         AddWide(root, _dropZone);
         AddRow(root, () => Strings.DocumentLanguageLabel, languagePanel);
-        AddRow(root, () => Strings.PageOrderLabel, _reverseCheck);
         AddRow(root, () => Strings.PrinterLabel, _printerCombo);
+        AddRow(root, () => Strings.FacingLabel, facingPanel, _facingAskButton);
         AddRow(root, () => Strings.PaperSizeLabel, _paperCombo);
         AddRow(root, () => Strings.PagesLabel, pagesPanel);
 
@@ -428,13 +439,25 @@ public sealed class MainForm : Form
         return panel;
     }
 
-    private void AddRow(TableLayoutPanel table, Func<string> text, Control content)
+    /// <summary>A row with a label and its content; besideLabel, if given, goes right after the label's text.</summary>
+    private void AddRow(TableLayoutPanel table, Func<string> text, Control content, Control besideLabel = null)
     {
         var label = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Muted, Margin = new Padding(0, Px(6), Px(16), Px(6)) };
         _rowLabels.Add((label, text));
         table.RowCount++;
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.Controls.Add(label, 0, table.RowCount - 1);
+        if (besideLabel == null)
+        {
+            table.Controls.Add(label, 0, table.RowCount - 1);
+        }
+        else
+        {
+            label.Margin = new Padding(0, Px(6), Px(2), Px(6));
+            besideLabel.Anchor = AnchorStyles.Left;
+            besideLabel.Margin = new Padding(0, Px(2), Px(10), 0);   // centred on the label's text
+            var labelPanel = Flow(label, besideLabel);
+            table.Controls.Add(labelPanel, 0, table.RowCount - 1);
+        }
         table.Controls.Add(content, 1, table.RowCount - 1);
     }
 
@@ -476,8 +499,17 @@ public sealed class MainForm : Form
         _dropZone.SizeChanged += (_, _) => _dropZone.Invalidate();
         _englishRadio.CheckedChanged += (_, _) => UpdateSummary();
         _arabicRadio.CheckedChanged += (_, _) => { UpdateSummary(); RememberChoices(); };
-        _reverseCheck.CheckedChanged += (_, _) => UpdateSummary();
-        _printerCombo.SelectedIndexChanged += (_, _) => { LoadPaperSizes(); UpdateSummary(); RememberChoices(); };
+        _faceDownRadio.CheckedChanged += FacingChanged;
+        _faceUpRadio.CheckedChanged += FacingChanged;
+        _facingAskButton.Click += (_, _) => AskFacing();
+        _printerCombo.SelectedIndexChanged += (_, _) =>
+        {
+            LoadPaperSizes();
+            ShowFacing(ask: false);
+            RememberChoices();
+            // Asked after the list has closed, for a printer chosen for the first time.
+            if (!_starting) BeginInvoke(() => ShowFacing(ask: true));
+        };
         _paperCombo.SelectedIndexChanged += (_, _) => UpdateSummary();
         _pagesUpDown.ValueChanged += (_, _) => UpdateSummary();
 
@@ -652,6 +684,63 @@ public sealed class MainForm : Form
         }
         if (selected != null) _paperCombo.SelectedItem = selected;
         else if (_paperCombo.Items.Count > 0) _paperCombo.SelectedIndex = 0;
+    }
+
+    /// <summary>
+    /// Shows whether the selected printer puts pages out face up, as remembered for it in settings.
+    /// For a printer not asked about yet it shows face down, or, with ask, asks and remembers the answer
+    /// (closing the question leaves face down, and the question comes again next time).
+    /// </summary>
+    private void ShowFacing(bool ask)
+    {
+        if (_printerCombo.SelectedItem is not string printer) return;
+        bool known = AppSettings.Load().FaceUpPrinters.TryGetValue(printer, out bool faceUp);
+        if (known && ask) return;   // already shown when the printer was selected
+        if (!known && ask)
+        {
+            AskFacing();
+            return;
+        }
+        SetFacing(faceUp);
+    }
+
+    /// <summary>
+    /// Asks whether the selected printer puts pages out face down or face up, then shows and
+    /// remembers the answer. Closing the question changes nothing. Used for a printer chosen for
+    /// the first time and by the icon beside "Pages come out:".
+    /// </summary>
+    private void AskFacing()
+    {
+        if (_printerCombo.SelectedItem is not string printer) return;
+        bool? current = AppSettings.Load().FaceUpPrinters.TryGetValue(printer, out bool saved) ? saved : null;
+        using var form = new PrinterFacingForm(printer, current) { Icon = Icon };
+        if (form.ShowDialog(this) != DialogResult.OK || form.FaceUp is not bool faceUp) return;
+        RememberFacing(printer, faceUp);
+        SetFacing(faceUp);
+    }
+
+    /// <summary>Selects face down or face up without saving it again.</summary>
+    private void SetFacing(bool faceUp)
+    {
+        _showingFacing = true;
+        _faceUpRadio.Checked = faceUp;
+        _faceDownRadio.Checked = !faceUp;
+        _showingFacing = false;
+        UpdateSummary();
+    }
+
+    private void FacingChanged(object sender, EventArgs e)
+    {
+        if (_showingFacing || sender is not RadioButton { Checked: true }) return;
+        if (_printerCombo.SelectedItem is string printer) RememberFacing(printer, _faceUpRadio.Checked);
+        UpdateSummary();
+    }
+
+    private static void RememberFacing(string printer, bool faceUp)
+    {
+        var settings = AppSettings.Load();
+        settings.FaceUpPrinters[printer] = faceUp;
+        settings.Save();
     }
 
     private void RememberChoices()
@@ -937,7 +1026,7 @@ public sealed class MainForm : Form
     {
         if (!ValidateReady()) return;
 
-        var plan = DuplexPlan.Build((int)_pagesUpDown.Value, _reverseCheck.Checked);
+        var plan = DuplexPlan.Build((int)_pagesUpDown.Value, _faceUpRadio.Checked);
         try
         {
             using var preview = new PreviewForm(_renderer, plan, (PaperSize)_paperCombo.SelectedItem);
@@ -956,8 +1045,8 @@ public sealed class MainForm : Form
         if (!ValidateReady()) return;
 
         int total = (int)_pagesUpDown.Value;
-        bool reverse = _reverseCheck.Checked;
-        var plan = DuplexPlan.Build(total, reverse);
+        bool faceUp = _faceUpRadio.Checked;
+        var plan = DuplexPlan.Build(total, faceUp);
 
         string message = Strings.ConfirmJob(total, Path.GetFileName(_filePath), (string)_printerCombo.SelectedItem,
             Describe(plan.FrontPass), Describe(plan.BackPass));
@@ -966,7 +1055,8 @@ public sealed class MainForm : Form
 
         JobState state = JobState.Load();
         bool resumable = state != null && !state.IsComplete &&
-                         state.FilePath == _filePath && state.TotalPages == total && state.ArabicOrder == reverse;
+                         state.FilePath == _filePath && state.TotalPages == total &&
+                         !state.ArabicOrder && state.FaceUp == faceUp;
 
         // Pages may have moved, so the backs would not belong to the fronts already printed.
         if (resumable && state.FileModified != null && state.FileModified != _fileModified)
@@ -985,7 +1075,7 @@ public sealed class MainForm : Form
 
         if (!resumable)
         {
-            state = new JobState { FilePath = _filePath, FileModified = _fileModified, TotalPages = total, ArabicOrder = reverse };
+            state = new JobState { FilePath = _filePath, FileModified = _fileModified, TotalPages = total, FaceUp = faceUp };
         }
 
         _job = RunJobAsync(state, plan);
@@ -1020,7 +1110,7 @@ public sealed class MainForm : Form
 
         try
         {
-            Log(Strings.JobStarted(state.TotalPages, printer, paper.PaperName, state.ArabicOrder));
+            Log(Strings.JobStarted(state.TotalPages, printer, paper.PaperName, state.FaceUp));
 
             if (!state.FrontPassDone)
             {
@@ -1067,7 +1157,7 @@ public sealed class MainForm : Form
             }
 
             JobState.Clear();
-            SetStep(Strings.Finished);
+            SetStep(plan.FaceUp ? Strings.FinishedFaceUp : Strings.Finished);
             Log(Strings.JobComplete);
             if (sent != null)
             {
@@ -1344,7 +1434,9 @@ public sealed class MainForm : Form
         _pagesUpDown.Enabled = !running;
         _englishRadio.Enabled = !running;
         _arabicRadio.Enabled = !running;
-        _reverseCheck.Enabled = !running;
+        _faceDownRadio.Enabled = !running;
+        _faceUpRadio.Enabled = !running;
+        _facingAskButton.Enabled = !running;
         _resetButton.Enabled = !running;
         _continueButton.Enabled = false;
         if (!running) _progress.Value = 0;
@@ -1365,9 +1457,9 @@ public sealed class MainForm : Form
         string printer = _printerCombo.SelectedItem as string ?? Strings.None;
         string paper = (_paperCombo.SelectedItem as PaperSize)?.PaperName ?? Strings.None;
         int total = (int)_pagesUpDown.Value;
-        var plan = DuplexPlan.Build(total, _reverseCheck.Checked);
+        var plan = DuplexPlan.Build(total, _faceUpRadio.Checked);
 
-        _summaryLabel.Text = Strings.Summary(printer, paper, _reverseCheck.Checked, total,
+        _summaryLabel.Text = Strings.Summary(printer, paper, _faceUpRadio.Checked, total,
             Describe(plan.FrontPass), Describe(plan.BackPass));
     }
 

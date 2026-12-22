@@ -23,7 +23,7 @@ There are no test projects or lint configuration. Verification is the manual che
 ## Architecture
 
 - `MainForm.cs`: the whole UI (built in code in `BuildLayout()`, no designer file; keep it that way) and the job flow in `RunJobAsync`: front pass, wait for flip (`_flipGate`), back pass.
-- `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The plan assumes the last sheet printed is fed first on pass 2, so English odd counts start pass 2 with `DuplexPlan.Blank`. `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`; `AppSettings.cs` keeps the remembered language and printer in `settings.json` beside it.
+- `DuplexPlan.cs`: `DuplexPlan.Build` is the single source of truth for page order, and `PageLayout.Place` for placement on paper; printing and `PreviewForm.cs` both use them. The order depends on whether the printer puts pages out face down (the last sheet printed is fed first on pass 2, so odd counts start pass 2 with `DuplexPlan.Blank`) or face up (the first sheet is fed first; odd counts end pass 2 with a blank). `JobState` persists progress to `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`; `AppSettings.cs` keeps the remembered language, printer and each printer's face down / face up answer (`FaceUpPrinters`, asked the first time a printer is selected) in `settings.json` beside it.
 - `WordConverter.cs`: turns a Word file into PDF bytes with the installed Microsoft Word (late-bound COM, no package) when it is opened; everything after that is the PDF path.
 - `PdfEditor.cs`: deletes pages, adds page numbers and changes colours (pages become pictures) with PDFsharp, saving a new PDF that is then opened (`MainForm.EditAsync`; windows in `DeletePagesForm.cs`, `PageNumbersForm.cs` and `ColorsForm.cs`). It also makes a PDF from pictures ("JPG to PDF", `MainForm.ImagesToPdf`, window `ImagesToPdfForm.cs`); `ImagePdfOptions.Layout` places them for both the preview and the PDF, and the options are remembered in `settings.json`. Keep PDFsharp at 6.2.4: 6.5.0 needs a licence key.
 - `PrintQueue.cs`: reads a job's status from the selected printer's Windows queue (`winspool.drv`); `MainForm.FollowQueueAsync` waits on it after each pass. A job leaves the queue before the paper stops, so `MainForm.WatchPrinterAsync` then reads `PrintQueue.ReadPrinterState` (the printer's own busy/idle, where it reports one) in the background. Never block on it: some printers stay "busy" long after finishing. It must stay printer-independent.
@@ -41,7 +41,7 @@ Resume is per pass: state is saved when a pass has been handed to the queue, and
 
 - Keep non-UI logic in `DuplexPlan`, `PdfPageRenderer`, `WordConverter`, `PdfEditor`, `PrintQueue` or `UpdateChecker`.
 - The flip prompt must stay blocking so pass 2 cannot start by accident.
-- The interface language (English or Arabic) and the document language are independent; the document language affects page order only. Add every new text to `Strings` in both languages.
+- The interface language (English or Arabic) and the document language are independent; the document language does not change the page order (page n is on the same sheet in any language). Add every new text to `Strings` in both languages.
 - When behavior changes, update both `src/ManualDuplexPrinter/README.md` (user-facing) and `docs/DOCUMENTATION.md`.
 - Do not implement the enhancements in documentation section 8 without asking.
 

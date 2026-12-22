@@ -5,9 +5,14 @@ namespace ManualDuplexPrinter;
 /// <summary>Choices remembered between runs of the app.</summary>
 public sealed class AppSettings
 {
-    /// <summary>Language of the document being printed (affects page order).</summary>
+    /// <summary>Language of the document being printed (it does not change the page order).</summary>
     public bool Arabic { get; set; } = true;
     public string Printer { get; set; }
+    /// <summary>
+    /// For each printer name, whether it puts sheets out face up (true) or face down (false).
+    /// A printer missing here has not been asked about yet.
+    /// </summary>
+    public Dictionary<string, bool> FaceUpPrinters { get; set; } = new();
     /// <summary>Language of the app's own labels and messages.</summary>
     public bool ArabicInterface { get; set; }
     public bool ShowLog { get; set; }

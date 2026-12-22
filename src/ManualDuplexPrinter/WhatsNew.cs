@@ -18,6 +18,7 @@ public static class WhatsNew
     [
         new(new Version(1, 0, 7),
         [
+            new("\uE749", Strings.WhatsNewFacingTitle, Strings.WhatsNewFacingText),
             new("\uE8CB", Strings.WhatsNewArabicOrderTitle, Strings.WhatsNewArabicOrderText),
         ]),
         new(new Version(1, 0, 6),

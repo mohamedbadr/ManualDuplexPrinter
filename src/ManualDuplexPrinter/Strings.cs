@@ -20,7 +20,7 @@ public static class Strings
     public static string ShowLogMenu => L("Show &log", "إظهار السجل");
     public static string FileLabel => L("File:", "الملف:");
     public static string DocumentLanguageLabel => L("Document language:", "لغة المستند:");
-    public static string PageOrderLabel => L("Page order:", "ترتيب الصفحات:");
+    public static string FacingLabel => L("Pages come out:", "تخرج الأوراق:");
     public static string PrinterLabel => L("Printer:", "الطابعة:");
     public static string PaperSizeLabel => L("Paper size:", "حجم الورق:");
     public static string PagesLabel => L("Pages to print:", "عدد الصفحات:");
@@ -28,8 +28,17 @@ public static class Strings
     public static string Browse => L("Browse...", "استعراض...");
     public static string English => L("English", "الإنجليزية");
     public static string ArabicDocument => L("Arabic (right-to-left)", "العربية (من اليمين إلى اليسار)");
-    public static string ReverseOrder => L("Reverse page order (only if the pages come out in the wrong order)",
-        "عكس ترتيب الصفحات (فقط إذا خرجت الصفحات بترتيب خاطئ)");
+    public static string FaceDown => L("Face down", "الوجه لأسفل");
+    public static string FaceUp => L("Face up", "الوجه لأعلى");
+    public static string FacingTitle => L("How does this printer put pages out?", "كيف تُخرج هذه الطابعة الأوراق؟");
+    public static string FacingPrompt => L("When a sheet lands in the output tray, what do you see?",
+        "عندما تستقر الورقة في درج الإخراج، ماذا ترى؟");
+    public static string FaceDownDetail => L("The blank back. Most laser printers work this way.",
+        "الظهر الفارغ. هكذا تعمل معظم طابعات الليزر.");
+    public static string FaceUpDetail => L("The printed side, facing you.", "الوجه المطبوع، مواجهاً لك.");
+    public static string FacingNote => L(
+        "Not sure? Print one page and look. Your answer sets the order of the back sides and is remembered for this printer.",
+        "غير متأكد؟ اطبع صفحة واحدة وانظر. تحدد إجابتك ترتيب الظهور، وتُحفظ لهذه الطابعة.");
     public static string StartJob => L("Start job", "بدء الطباعة");
     public static string Preview => L("Preview", "معاينة");
     public static string Continue => L("Continue (stack flipped)", "متابعة (قلبت الورق)");
@@ -43,18 +52,17 @@ public static class Strings
     public static string PagesDetected(int count) => L($"detected {count} page(s). Lower this if you want fewer.",
         $"عدد صفحات الملف: {count}. قلّل العدد إن أردت طباعة أقل.");
 
-    public static string Summary(string printer, string paper, bool reversed, int total, string front, string back) => L(
-        $"Printer: {printer}   |   Paper: {paper}   |   Order: {Order(reversed)}\n" +
+    public static string Summary(string printer, string paper, bool faceUp, int total, string front, string back) => L(
+        $"Printer: {printer}   |   Paper: {paper}   |   Pages come out: {Facing(faceUp)}\n" +
         $"Flip: long edge (manual)   |   Pages: {total}\n" +
         $"Pass 1 (front): {front}\n" +
         $"Pass 2 (back):  {back}",
-        $"الطابعة: {printer}   |   الورق: {paper}   |   الترتيب: {Order(reversed)}\n" +
+        $"الطابعة: {printer}   |   الورق: {paper}   |   تخرج الأوراق: {Facing(faceUp)}\n" +
         $"القلب: على الحافة الطويلة (يدوي)   |   الصفحات: {total}\n" +
         $"المرحلة 1 (الوجه): {front}\n" +
         $"المرحلة 2 (الظهر): {back}");
 
-    private static string Order(bool reversed) =>
-        reversed ? L("reversed", "معكوس") : L("standard", "عادي");
+    private static string Facing(bool faceUp) => faceUp ? FaceUp : FaceDown;
 
     public static string None => L("(none)", "(لا يوجد)");
     public static string Blank => L("blank", "فارغة");
@@ -270,9 +278,9 @@ public static class Strings
     public static string FrontPass => L("Pass 1 (front)", "المرحلة 1 (الوجه)");
     public static string BackPass => L("Pass 2 (back)", "المرحلة 2 (الظهر)");
 
-    public static string JobStarted(int total, string printer, string paper, bool reversed) => L(
-        $"Job started: {total} page(s), printer '{printer}', paper {paper}, order {Order(reversed)}.",
-        $"بدأت الطباعة: الصفحات {total}، الطابعة «{printer}»، الورق {paper}، الترتيب {Order(reversed)}.");
+    public static string JobStarted(int total, string printer, string paper, bool faceUp) => L(
+        $"Job started: {total} page(s), printer '{printer}', paper {paper}, pages come out {Facing(faceUp).ToLowerInvariant()}.",
+        $"بدأت الطباعة: الصفحات {total}، الطابعة «{printer}»، الورق {paper}، تخرج الأوراق {Facing(faceUp)}.");
     public static string FrontPassStart(string pages) => L($"Pass 1 of 2: front sides. Pages: {pages}",
         $"المرحلة 1 من 2: وجوه الأوراق. الصفحات: {pages}");
     public static string BackPassStart(string pages) => L($"Pass 2 of 2: back sides. Pages: {pages}",
@@ -292,6 +300,9 @@ public static class Strings
         $"انتهت الطابعة. اقلب الأوراق (عددها {sheets}) على الحافة الطويلة وأعد وضعها، ثم اضغط «متابعة».");
     public static string Finished => L("All pages were sent to the printer. Wait for the last sheet.",
         "أُرسلت جميع الصفحات إلى الطابعة. انتظر خروج آخر ورقة.");
+    public static string FinishedFaceUp => L(
+        "All pages were sent to the printer. When the last sheet is out, turn the stack over: page 1 is then on top.",
+        "أُرسلت جميع الصفحات إلى الطابعة. بعد خروج آخر ورقة اقلب الرزمة لتصبح الصفحة 1 في الأعلى.");
     public static string PrinterDone => L("Finished. The printer reports it is done.", "انتهى. أفادت الطابعة بأنها انتهت.");
     public static string JobComplete => L("Job complete.", "اكتملت الطباعة.");
     public static string Cancelled(bool frontSaved) => frontSaved
@@ -391,16 +402,21 @@ public static class Strings
     public static string WhatsNewSubtitle => L("New in this version of the app.", "الجديد في هذا الإصدار من البرنامج.");
     public static string WhatsNewClose => L("Got it", "حسناً");
     public static string WhatsNewNone => L("There are no notes for this version.", "لا توجد ملاحظات لهذا الإصدار.");
+    // Version 1.0.7
+    public static string WhatsNewArabicOrderTitle => L("Arabic documents come out in order", "المستندات العربية تخرج مرتبة");
+    public static string WhatsNewArabicOrderText => L(
+        "Arabic documents now print in the same order as English ones, so the finished pages come out ready, with no need to put them in order by hand.",
+        "تُطبع المستندات العربية الآن بترتيب المستندات الإنجليزية نفسه، فتخرج الأوراق جاهزة دون الحاجة إلى ترتيبها يدوياً.");
+    public static string WhatsNewFacingTitle => L("Printers that put pages out face up", "الطابعات التي تُخرج الأوراق ووجهها لأعلى");
+    public static string WhatsNewFacingText => L(
+        "The first time you choose a printer, the app asks whether its pages come out face down or face up, and prints the back sides in the right order for it. The answer is remembered for each printer; change it any time with \"Pages come out\".",
+        "عند اختيار طابعة لأول مرة يسألك البرنامج هل تخرج أوراقها ووجهها لأسفل أم لأعلى، ويطبع الظهور بالترتيب المناسب لها. تُحفظ الإجابة لكل طابعة، ويمكنك تغييرها في أي وقت من «تخرج الأوراق».");
+
     // Version 1.0.6
     public static string WhatsNewImagesTitle => L("JPG to PDF", "تحويل JPG إلى PDF");
     public static string WhatsNewImagesText => L(
         "In the PDF Tools menu. Make a PDF from one or more pictures (JPG, PNG, BMP, GIF or TIFF), one per page. Choose the orientation, page size and margin, put the pages in order in the preview, then save: the PDF opens ready to print. No open file is needed.",
         "في قائمة «أدوات PDF». أنشئ ملف PDF من صورة أو أكثر (JPG أو PNG أو BMP أو GIF أو TIFF)، كل صورة في صفحة. اختر اتجاه الصفحة وحجمها والهامش، ورتّب الصفحات في المعاينة، ثم احفظ: يُفتح الملف جاهزاً للطباعة. لا حاجة إلى فتح ملف أولاً.");
-    public static string WhatsNewArabicOrderTitle => L("Arabic documents come out in order", "المستندات العربية تخرج مرتبة");
-    public static string WhatsNewArabicOrderText => L(
-        "Arabic documents now print in the same order as English ones, so the finished pages come out ready, with no need to turn the stack over by hand. \"Reverse page order\" is off by default.",
-        "تُطبع المستندات العربية الآن بترتيب المستندات الإنجليزية نفسه، فتخرج الأوراق جاهزة دون الحاجة إلى قلب الرزمة يدوياً. خيار «عكس ترتيب الصفحات» غير مفعّل افتراضياً.");
-
     public static string WhatsNewDeletePreviewTitle => L("Large page view in Delete pages", "عرض الصفحة مكبّرة في «حذف صفحات»");
     public static string WhatsNewDeletePreviewText => L(
         "Point at a page, or move with the arrow keys, to see it large beside the list, big enough to read. Click the large page to mark it for deleting.",
@@ -409,8 +425,11 @@ public static class Strings
     // ---- Tooltips --------------------------------------------------------
     public static string DocumentLanguageTip => L("The language of the document. Arabic and English print in the same order.",
         "لغة المستند. تُطبع العربية والإنجليزية بالترتيب نفسه.");
-    public static string ReverseOrderTip => L("Off by default. Turn it on only if the finished pages come out in the wrong order on your printer.",
-        "غير مفعّل افتراضياً. فعّله فقط إذا خرجت الأوراق المطبوعة بترتيب خاطئ على طابعتك.");
+    public static string FacingAskTip => L("Not sure? Click to answer the question about how this printer puts pages out.",
+        "غير متأكد؟ اضغط للإجابة عن سؤال كيف تُخرج هذه الطابعة الأوراق.");
+    public static string FacingTip => L(
+        "How the selected printer puts paper out: printed side down (most laser printers) or printed side up. It sets the order of the back sides and is remembered for this printer.",
+        "كيف تُخرج الطابعة المختارة الورق: الوجه المطبوع لأسفل (معظم طابعات الليزر) أو لأعلى. يحدد ترتيب الظهور، ويُحفظ لهذه الطابعة.");
     public static string PrinterTip => L("The printer that gets both passes.", "الطابعة التي تُرسل إليها المرحلتان.");
     public static string PaperTip => L("The size of the paper loaded in the printer.", "حجم الورق الموجود في الطابعة.");
     public static string PagesTip => L("Counted from the first page. Lower it to print only the start of the document.",

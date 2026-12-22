@@ -48,7 +48,7 @@ hand with Adobe Reader's "Odd pages / Even pages / Reverse order" print settings
 
 **Language:** the user communicates in Arabic and English. There are **two independent choices**:
 the **interface language** (labels and messages, English or Arabic) and the **document language**,
-which affects **page order only**.
+which since 2026-12-22 does not change the page order (see section 4).
 
 **Explicit user requirements (verbatim intent):**
 
@@ -102,12 +102,20 @@ which affects **page order only**.
   The repository was then made public: "do the necessary update so that the build script add the release to
   github and it would be available for download and update the application to check for the latest version"
 
+- "when print Arabic I have to flip the papers to be in the correct direction" (2026-12-22): Arabic no longer
+  reverses the page order.
+
+- Add a "Pages come out: face-down / face-up" setting: "when the user select a printer for first time ask him this
+  question and remember the answer make it the default selection later every time the app start" (2026-12-22).
+  It replaces the "Reverse page order" check box.
+
 **Interview answers (decisions already made, do not re-ask unless the user asks):**
 
 | Topic | Decision |
 |---|---|
 | Input types | PDF and Word (`.docx`, `.doc`, `.docm`); originally PDF only |
-| What Arabic/English changes | Originally page order and flip direction. Since 2026-12-22 nothing in printing: the user reported that Arabic jobs (reversed order) had to be turned over by hand afterwards, so both languages use the standard order and long edge. "Reverse page order" stays as a manual override, off by default |
+| What Arabic/English changes | Originally page order and flip direction. Since 2026-12-22 nothing in printing: the user reported that Arabic jobs (reversed order) had to be turned over by hand afterwards, so both languages use the same order and long edge. The order now follows the printer's face down / face up answer instead |
+| Face down or face up | Asked the first time each printer is selected, remembered per printer in `settings.json`, changeable in the main window (2026-12-22) |
 | Print method | Built-in PDF rendering (no Adobe dependency) |
 | UI framework | WinForms, .NET 10 (originally .NET 8; upgraded 2026-12-11) |
 | Flip edge | Long edge (book style) |
@@ -153,6 +161,8 @@ which affects **page order only**.
     ├── HelpForm.cs                  # "How to use" window: the steps of a job with icons
     ├── WhatsNew.cs                  # New features of each version, and which to show at startup
     ├── WhatsNewForm.cs              # "What's new" window
+    ├── PrinterFacingForm.cs         # Face down / face up question: two cards with a drawing of the output tray
+    ├── IconButton.cs                # Small round icon button (the question mark beside "Pages come out:")
     ├── Theme.cs                     # Colours, header band, button and menu styles shared by the windows
     ├── ProgressLine.cs              # Thin accent-coloured progress bar
     └── README.md                    # User-facing build and usage notes
@@ -243,28 +253,41 @@ still be offered for its own file and settings.
 
 ## 4. Core logic: page sequences (`DuplexPlan.cs`)
 
-`DuplexPlan.Build(int totalPages, bool reverse)` returns `FrontPass` and `BackPass`.
+`DuplexPlan.Build(int totalPages, bool faceUp)` returns `FrontPass`, `BackPass` and `FaceUp`.
 
-| Mode | FrontPass (odd) | BackPass (even) |
+| Printer output | FrontPass (odd) | BackPass (even) |
 |---|---|---|
-| Standard (`reverse = false`), both languages | 1, 3, 5, ... ascending | ... 6, 4, 2 (descending); starts with a blank for odd counts above 1 |
-| Reversed (`reverse = true`), manual override | ... 5, 3, 1 (descending) | 2, 4, 6, ... (ascending) |
+| Face down (`faceUp = false`) | 1, 3, 5, ... ascending | ... 6, 4, 2 (descending); starts with a blank for odd counts above 1 |
+| Face up (`faceUp = true`) | 1, 3, 5, ... ascending | 2, 4, 6, ... (ascending); ends with a blank for odd counts above 1 |
 
-Example with 5 pages: front `1, 3, 5`; back `blank, 4, 2`.
+Example with 5 pages: face down, front `1, 3, 5` and back `blank, 4, 2`; face up, front `1, 3, 5`
+and back `2, 4, blank`.
 
-**Feed model.** The plan assumes the sheet printed last in pass 1 is fed first in pass 2.
-`DuplexPlan.Sheets()` applies this model to list each sheet's front and back, and the preview
-window uses it. With an odd count, the last sheet is fed first in standard order and has no
-back, hence the blank (`DuplexPlan.Blank`, value 0). In reversed order that sheet is fed last,
-so it simply stays in the tray.
+**Feed model.** The user turns the pass-1 stack over along the long edge and puts it back in
+the tray, which feeds from the top. Face down, the stack comes out with the sheet printed last
+on top, printed side down; as the plan has always assumed, that sheet is fed first. Face up, the sheet printed last is on top printed side up; turned
+over, the sheet printed first is fed first. `DuplexPlan.Sheets()` applies the model chosen by
+`FaceUp` to list each sheet's front and back, and the preview window uses it. With an odd count
+the last sheet has no back, hence the blank (`DuplexPlan.Blank`, value 0), which keeps the
+following backs in step (face down) or brings the last sheet out with the others (face up).
+
+**Finished stack.** Face down, pass 2 comes out with page 1 on top, ready to read. Face up, it
+comes out with the last sheet on top, so the app tells the user to turn it over at the end
+(`Strings.FinishedFaceUp`).
+
+**Face down or face up** is a property of the printer, not of the document. The app asks the
+first time each printer is selected (`MainForm.ShowFacing(ask: true)`, also from `OnShown` for
+the printer chosen at startup) and stores the answer in `AppSettings.FaceUpPrinters`, a map from
+printer name to `true` (face up) or `false` (face down). Closing the question leaves face down
+and asks again next time. The face-up order is derived from the paper path and has not been
+printed on a face-up printer yet.
 
 **Why the language does not change the order.** Page n goes on the same sheet and side in any
 language: sheet k carries pages 2k-1 and 2k, and with portrait pages a long-edge flip gives the
-same back orientation whichever long edge is the binding. Reversing both passes pairs the same
-pages but makes the finished stack come out in the opposite order. Until 2026-12-22 Arabic
-ticked "Reverse page order"; the user reported having to turn the Arabic output over by hand,
-so Arabic now uses the standard order. Any further change must be made in `DuplexPlan.Build`
-only, so the rest of the app needs no edits.
+same back orientation whichever long edge is the binding. Until 2026-12-22 Arabic reversed both
+passes, which paired the same pages but made the finished stack come out in the opposite order;
+the user reported having to turn the Arabic output over by hand. Any further change must be made
+in `DuplexPlan.Build` only, so the rest of the app needs no edits.
 
 **Known edge cases:**
 - `totalPages = 0` produces empty lists. The UI prevents this via `Pages to print >= 1`.
@@ -277,7 +300,8 @@ only, so the rest of the app needs no edits.
 | `FilePath` | Full path of the file the job was created for |
 | `FileModified` | The file's last-write time when it was opened (null in older state files) |
 | `TotalPages` | Number of pages in the job (may be less than the PDF's real count) |
-| `ArabicOrder` | Whether the job used reversed order |
+| `ArabicOrder` | Written by versions up to 1.0.6 when pass 1 was printed in reverse; such a job is never resumed |
+| `FaceUp` | Whether the job was planned for a face-up printer |
 | `FrontPassDone` | Pass 1 handed to the print queue and not deleted from it |
 | `BackPassDone` | Pass 2 handed to the print queue and not deleted from it |
 | `SavedAt` | Timestamp, updated on each save |
@@ -286,7 +310,7 @@ Storage: `%LOCALAPPDATA%\ManualDuplexPrinter\job-state.json`.
 `JobState.Load()` returns `null` if the file is missing or corrupt. `JobState.Clear()` deletes it.
 
 A resume is offered only when: the file matches, the job is not complete, the total pages
-match, and the order flag matches. A changed `FileModified` rules it out (see 5.1).
+match, `ArabicOrder` is false, and `FaceUp` matches the current choice. A changed `FileModified` rules it out (see 5.1).
 
 ---
 
@@ -434,7 +458,8 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
 | `_englishRadio` / `_arabicRadio` | RadioButton | Document language (Arabic by default). Remembered; does not change the page order |
-| `_reverseCheck` | CheckBox | "Reverse page order", a manual override, off at startup. Drives `DuplexPlan.Build` |
+| `_faceDownRadio` / `_faceUpRadio` | RadioButton | "Pages come out", the row below the printer. Shows the selected printer's answer from `AppSettings.FaceUpPrinters` (face down if never asked); a click saves it for that printer. Drives `DuplexPlan.Build` |
+| `_facingAskButton` | `IconButton` (circled question mark, accent colour, round tint on hover, ring on keyboard focus) | Beside the "Pages come out:" label (`AddRow`'s `besideLabel`). Opens the face down / face up question (`AskFacing`) for the selected printer, even if it was answered before. Disabled during a job |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
 | `_paperCombo` | ComboBox (DisplayMember = `PaperName`) | Paper sizes for the selected printer; A4 preferred |
 | `_pagesUpDown` | NumericUpDown | Pages to print. Max = detected page count |
@@ -460,7 +485,12 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 
 ### 6.2 Event wiring (`WireEvents`)
 
-- Language changes call `UpdateSummary()` (and Arabic saves the choice); they no longer touch `_reverseCheck`.
+- Language changes call `UpdateSummary()` (and Arabic saves the choice).
+- Printer change calls `ShowFacing(ask: false)`, then, outside startup, `BeginInvoke(ShowFacing(ask: true))`, which
+  calls `AskFacing` (the question: `PrinterFacingForm`, which highlights the saved answer with a tick and answers on one click of a card) when the printer has no saved answer. The icon beside
+  the label calls `AskFacing` directly. `OnShown` calls `ShowFacing(ask: true)` once.
+  `FacingChanged` saves a click on either radio button with `RememberFacing`; `_showingFacing` stops that while
+  the buttons are set from settings.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
 - The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
   `OpenFileAsync`, which calls `WordConverter.Check` or `CheckIsPdf`. A refused file leaves the current one loaded.
@@ -565,7 +595,7 @@ report nothing. Network printers are untested.
 - `UpdateSummary()`: rebuilds the settings and plan preview.
 - `Describe(list)`: shows up to 12 page numbers, then "... (N pages)".
 - `SetRunning(bool)`: enables and disables controls during a job. Start, Preview, Browse,
-  printer, paper, pages, language, reverse, and Reset are disabled while running.
+  printer, paper, pages, language, face down / face up, and Reset are disabled while running.
   `WaitForFlipAsync` enables Continue and Reset; `FollowQueueAsync` enables Reset.
 
 ---
@@ -575,7 +605,7 @@ report nothing. Network printers are untested.
 | # | Gap | Impact | Suggested fix |
 |---|---|---|---|
 | 1 | No paper result recorded yet | Feed order, back-side orientation and the blank side are unconfirmed (some drivers skip blank pages) | Print a 5-page document |
-| 2 | Standard order for Arabic not yet confirmed on paper | The reversed Arabic order made the user turn the finished stack over by hand (2026-12-22); the fix (standard order) has not been printed yet | Print a 5-page Arabic document |
+| 2 | New orders not yet confirmed on paper | The reversed Arabic order made the user turn the finished stack over by hand (2026-12-22); the fix, and the face-up order, have not been printed yet | Print a 5-page document on a face-down and on a face-up printer |
 | 3 | `Print()` blocks the UI thread | The window does not respond while a pass is sent; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
 | 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
@@ -641,10 +671,12 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
   build. Windows 10, 32-bit Windows and ARM64 are untested.
 
 ### Manual test checklist
-1. Start the app with no `settings.json`. Arabic is selected and the Windows default printer is chosen.
+1. Start the app with no `settings.json`. Arabic is selected and the Windows default printer is chosen. After
+   "How to use" is closed, the app asks whether that printer puts pages out face down or face up; answer Face down.
 2. Browse to a 1-page PDF. Page count shows 1. Start should print pass 1 only (no flip prompt).
 3. Browse to a 5-page PDF and choose English. Summary shows front `1, 3, 5` and back `blank, 4, 2` in English mode.
-4. Switch to Arabic. "Reverse page order" stays off and the summary is unchanged. Tick it: front `5, 3, 1` and back `2, 4`. Untick it.
+4. Switch to Arabic: the summary is unchanged. Choose Face up: back becomes `2, 4, blank`, and Preview still shows
+   1 / 2, 3 / 4 and 5 / blank. Choose Face down again.
 5. Set Pages to print to 3. Summary updates to front `1, 3` and back `blank, 2`.
 6. Click Preview. Sheets show 1 / 2, 3 / 4 and 5 / blank. Previous and Next work. Nothing prints.
 7. Run a full job. Pass 1 prints. Flip prompt appears. Continue enables. Pass 2 prints. Log says "Job complete" and the state file is deleted.
@@ -685,6 +717,13 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
     version (or remove it) and start a build with a newer `Version` (`dotnet build -p:Version=...`): "What's new"
     opens by itself with that version's notes, and not on the next start. The menu item opens it again, and shows the latest notes even in a plain `dotnet run`. Check it
     in both interface languages.
+23. Face down / face up: choose a printer never chosen before: the question appears once the list closes. Answer
+    Face up: "Pages come out" shows Face up and `settings.json` has it under `FaceUpPrinters`. Choose another printer
+    and come back: no question, Face up is shown. Restart: Face up is shown for it. Close the question with Esc for a
+    new printer: Face down is shown and the question comes again next time. Click Face down for a printer: it is
+    remembered. Click the question-mark icon beside "Pages come out:": the question opens for the selected printer even
+    though it was answered; an answer is shown and saved, Esc changes nothing. The icon is disabled during a job.
+    Check the question and the icon's tooltip in both interface languages (the icon sits after the label in Arabic too).
 
 ---
 
@@ -730,7 +769,7 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 
 ## 12. Open questions for the user (not yet answered)
 
-- Does the Arabic reversed mode produce correct back sides on the user's printer? (Print 5 pages.)
+- Does the face-up order give correct back sides on a face-up printer? (Print 5 pages.)
 - Does the user's printer need the paper loaded with the printed side up or down for the back pass? (Print 5 pages.)
 - Does the printer feed the last printed sheet first on pass 2, as the plan assumes? (Print 5 pages.)
 - Should the app support short-edge flip?

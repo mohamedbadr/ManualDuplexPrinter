@@ -15,43 +15,51 @@ public sealed class DuplexPlan
     /// <summary>Pass 2: back sides (even pages), printed after you flip the stack.</summary>
     public List<int> BackPass { get; }
 
-    private DuplexPlan(List<int> front, List<int> back)
+    /// <summary>
+    /// True when the printer puts sheets out printed side up. Turning that stack over feeds
+    /// the sheet printed first back in first; face down, the sheet printed last goes in first.
+    /// </summary>
+    public bool FaceUp { get; }
+
+    private DuplexPlan(List<int> front, List<int> back, bool faceUp)
     {
         FrontPass = front;
         BackPass = back;
+        FaceUp = faceUp;
     }
 
     /// <summary>
-    /// Standard long-edge plan: odd pages ascending, then even pages descending.
-    /// With an odd page count the last sheet has no back but is fed first in pass 2,
-    /// so that pass starts with a blank.
+    /// Long-edge plan. Pass 1 is the odd pages ascending in both cases.
+    /// Face down (most laser printers): pass 2 is the even pages descending, because the last
+    /// sheet is fed first; with an odd page count that sheet has no back, so pass 2 starts with a blank.
+    /// Face up: pass 2 is the even pages ascending, because the first sheet is fed first; with an
+    /// odd page count it ends with a blank, so the last sheet still comes out with the others.
     /// The document language does not change this: page n lands on the same sheet in any language.
-    /// When reverse is true (a manual override, off by default), both passes run in the mirrored
-    /// order, which makes the finished stack come out in the opposite order.
     /// </summary>
-    public static DuplexPlan Build(int totalPages, bool reverse)
+    public static DuplexPlan Build(int totalPages, bool faceUp)
     {
         var odds = Enumerable.Range(1, totalPages).Where(p => p % 2 == 1).ToList();
         var evens = Enumerable.Range(1, totalPages).Where(p => p % 2 == 0).ToList();
+        bool lastSheetHasNoBack = evens.Count > 0 && odds.Count > evens.Count;
 
-        if (!reverse)
+        if (faceUp)
+        {
+            if (lastSheetHasNoBack) evens.Add(Blank);
+        }
+        else
         {
             evens.Reverse();
-            if (evens.Count > 0 && odds.Count > evens.Count) evens.Insert(0, Blank);
-            return new DuplexPlan(odds, evens);
+            if (lastSheetHasNoBack) evens.Insert(0, Blank);
         }
-
-        odds.Reverse();
-        return new DuplexPlan(odds, evens);
+        return new DuplexPlan(odds, evens, faceUp);
     }
 
     /// <summary>
-    /// The finished sheets in reading order, assuming the sheet printed last in pass 1
-    /// is fed first in pass 2.
+    /// The finished sheets in reading order, under the feed order described at <see cref="FaceUp"/>.
     /// </summary>
     public IReadOnlyList<(int Front, int Back)> Sheets()
     {
-        var fed = Enumerable.Reverse(FrontPass).ToList();
+        var fed = FaceUp ? FrontPass.ToList() : Enumerable.Reverse(FrontPass).ToList();
         return fed.Select((front, i) => (Front: front, Back: i < BackPass.Count ? BackPass[i] : Blank))
                   .OrderBy(sheet => sheet.Front)
                   .ToList();
@@ -81,7 +89,10 @@ public sealed class JobState
     /// <summary>When the file was last changed. Null in a state saved by an older version.</summary>
     public DateTime? FileModified { get; set; }
     public int TotalPages { get; set; }
+    /// <summary>Saved by versions up to 1.0.6 when pass 1 was printed in reverse. Such a job cannot be resumed.</summary>
     public bool ArabicOrder { get; set; }
+    /// <summary>Whether the job was planned for a printer that puts sheets out face up.</summary>
+    public bool FaceUp { get; set; }
     public bool FrontPassDone { get; set; }
     public bool BackPassDone { get; set; }
     public DateTime SavedAt { get; set; } = DateTime.Now;
