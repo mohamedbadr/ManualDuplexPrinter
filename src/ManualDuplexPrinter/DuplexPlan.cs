@@ -25,14 +25,16 @@ public sealed class DuplexPlan
     /// Standard long-edge plan: odd pages ascending, then even pages descending.
     /// With an odd page count the last sheet has no back but is fed first in pass 2,
     /// so that pass starts with a blank.
-    /// When reverseForArabic is true, both passes run in the mirrored order.
+    /// The document language does not change this: page n lands on the same sheet in any language.
+    /// When reverse is true (a manual override, off by default), both passes run in the mirrored
+    /// order, which makes the finished stack come out in the opposite order.
     /// </summary>
-    public static DuplexPlan Build(int totalPages, bool reverseForArabic)
+    public static DuplexPlan Build(int totalPages, bool reverse)
     {
         var odds = Enumerable.Range(1, totalPages).Where(p => p % 2 == 1).ToList();
         var evens = Enumerable.Range(1, totalPages).Where(p => p % 2 == 0).ToList();
 
-        if (!reverseForArabic)
+        if (!reverse)
         {
             evens.Reverse();
             if (evens.Count > 0 && odds.Count > evens.Count) evens.Insert(0, Blank);

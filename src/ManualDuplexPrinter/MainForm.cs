@@ -137,7 +137,7 @@ public sealed class MainForm : Form
 
         _arabicRadio.Checked = settings.Arabic;
         _englishRadio.Checked = !settings.Arabic;
-        _reverseCheck.Checked = settings.Arabic;
+        _reverseCheck.Checked = false;
         LoadPrinters(settings.Printer);
 
         _pagesUpDown.Value = 1;
@@ -474,8 +474,8 @@ public sealed class MainForm : Form
         DragDrop += OnFileDropped;
         _dropZone.Paint += DrawDropZoneBorder;
         _dropZone.SizeChanged += (_, _) => _dropZone.Invalidate();
-        _englishRadio.CheckedChanged += (_, _) => { if (_englishRadio.Checked) _reverseCheck.Checked = false; UpdateSummary(); };
-        _arabicRadio.CheckedChanged += (_, _) => { if (_arabicRadio.Checked) _reverseCheck.Checked = true; UpdateSummary(); RememberChoices(); };
+        _englishRadio.CheckedChanged += (_, _) => UpdateSummary();
+        _arabicRadio.CheckedChanged += (_, _) => { UpdateSummary(); RememberChoices(); };
         _reverseCheck.CheckedChanged += (_, _) => UpdateSummary();
         _printerCombo.SelectedIndexChanged += (_, _) => { LoadPaperSizes(); UpdateSummary(); RememberChoices(); };
         _paperCombo.SelectedIndexChanged += (_, _) => UpdateSummary();

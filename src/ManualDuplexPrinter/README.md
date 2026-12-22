@@ -93,7 +93,9 @@ multi-page TIFF is used.
 ## How a job runs
 1. **Browse** for a PDF or Word file (`.docx`, `.doc`, `.docm`), or drag one onto the dashed drop area (anywhere on the window works).
    One file at a time. The page count is detected automatically. A Word file takes a few seconds, while Word prepares it.
-2. Choose the **document language**: **Arabic** (the default) or **English**. Arabic turns on "Reverse page order".
+2. Choose the **document language**: **Arabic** (the default) or **English**. Both print in the same order,
+   so the finished pages come out ready to read. Leave "Reverse page order" off unless your printer
+   gives you the finished pages in the opposite order.
    The app remembers it, and your printer, for next time.
 3. Check the printer, paper and **Pages to print** (lower it to correct the count). One copy is printed.
 4. Click **Preview** to see the front and back of each sheet. Nothing is printed.
@@ -103,7 +105,7 @@ multi-page TIFF is used.
    - When all the sheets are out, flip and reload the stack, then click **Continue (stack flipped)**.
      You do not have to wait for the app: if your printer says it has finished, the status says so, but
      some printers are very late saying it.
-   - Pass 2 prints the even pages (in reverse for English).
+   - Pass 2 prints the even pages, last first.
 6. **Reset** asks for confirmation, then returns the app to how it was at startup. While waiting for the printer or at
    the flip step it also abandons the current job; you can resume it by starting the same file again.
 7. To cancel while pages are printing, use **Cancel** on the Windows "Printing" box, the print
@@ -134,9 +136,8 @@ multi-page TIFF is used.
 - **Word files** need Microsoft Word on the computer. The app takes the file as last saved: save your changes
   first, and open it again in the app if you edit it. Password-protected documents cannot be opened. Check
   **Preview** before printing. If a file changes after pass 1, that job cannot be resumed.
-- **Odd page counts.** In English, pass 2 starts with a blank side for the last sheet, so
-  reload the whole stack. In Arabic, the last sheet is not needed in pass 2 and stays in
-  the tray.
+- **Odd page counts.** Pass 2 starts with a blank side for the last sheet, so reload the
+  whole stack.
 - **Page size.** Pages print at their real size, centred, and shrink only if larger than
   the paper. Content very close to the paper edge may be cut off by the printer.
 - **Check your printer once** with a short document of 5 pages (3 sheets). The preview

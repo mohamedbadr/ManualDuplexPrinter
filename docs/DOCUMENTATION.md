@@ -107,11 +107,11 @@ which affects **page order only**.
 | Topic | Decision |
 |---|---|
 | Input types | PDF and Word (`.docx`, `.doc`, `.docm`); originally PDF only |
-| What Arabic/English changes | Page order and flip direction (as implemented: page order only; both use long edge) |
+| What Arabic/English changes | Originally page order and flip direction. Since 2026-12-22 nothing in printing: the user reported that Arabic jobs (reversed order) had to be turned over by hand afterwards, so both languages use the standard order and long edge. "Reverse page order" stays as a manual override, off by default |
 | Print method | Built-in PDF rendering (no Adobe dependency) |
 | UI framework | WinForms, .NET 10 (originally .NET 8; upgraded 2026-12-11) |
 | Flip edge | Long edge (book style) |
-| Arabic back-side order | Unknown; to be confirmed on paper |
+| Arabic back-side order | Same as English (2026-12-22, after the paper result above) |
 | Checking before printing | Preview window; the 2-page test print button was removed at the user's request (2026-12-11) |
 | Stop/resume | No Pause or Stop buttons (removed 2026-12-11); save progress and offer resume |
 | Paper / copies | A4 by default, selectable. Always one copy; the copies control was removed (2026-12-11) |
@@ -243,25 +243,28 @@ still be offered for its own file and settings.
 
 ## 4. Core logic: page sequences (`DuplexPlan.cs`)
 
-`DuplexPlan.Build(int totalPages, bool reverseForArabic)` returns `FrontPass` and `BackPass`.
+`DuplexPlan.Build(int totalPages, bool reverse)` returns `FrontPass` and `BackPass`.
 
 | Mode | FrontPass (odd) | BackPass (even) |
 |---|---|---|
-| English (`reverse = false`) | 1, 3, 5, ... ascending | ... 6, 4, 2 (descending); starts with a blank for odd counts above 1 |
-| Arabic (`reverse = true`)   | ... 5, 3, 1 (descending) | 2, 4, 6, ... (ascending) |
+| Standard (`reverse = false`), both languages | 1, 3, 5, ... ascending | ... 6, 4, 2 (descending); starts with a blank for odd counts above 1 |
+| Reversed (`reverse = true`), manual override | ... 5, 3, 1 (descending) | 2, 4, 6, ... (ascending) |
 
-Example with 5 pages, English: front `1, 3, 5`; back `blank, 4, 2`.
+Example with 5 pages: front `1, 3, 5`; back `blank, 4, 2`.
 
 **Feed model.** The plan assumes the sheet printed last in pass 1 is fed first in pass 2.
 `DuplexPlan.Sheets()` applies this model to list each sheet's front and back, and the preview
-window uses it. With an odd count, the last sheet is fed first in English order and has no
-back, hence the blank (`DuplexPlan.Blank`, value 0). In Arabic order that sheet is fed last,
+window uses it. With an odd count, the last sheet is fed first in standard order and has no
+back, hence the blank (`DuplexPlan.Blank`, value 0). In reversed order that sheet is fed last,
 so it simply stays in the tray.
 
-**The Arabic mode is a hypothesis.** It mirrors both passes. The user has not yet confirmed
-which physical order matches the printed Arabic output. Verify by printing a 5-page
-document (3 sheets) and change the logic if needed. Any change must be made in
-`DuplexPlan.Build` only, so the rest of the app needs no edits.
+**Why the language does not change the order.** Page n goes on the same sheet and side in any
+language: sheet k carries pages 2k-1 and 2k, and with portrait pages a long-edge flip gives the
+same back orientation whichever long edge is the binding. Reversing both passes pairs the same
+pages but makes the finished stack come out in the opposite order. Until 2026-12-22 Arabic
+ticked "Reverse page order"; the user reported having to turn the Arabic output over by hand,
+so Arabic now uses the standard order. Any further change must be made in `DuplexPlan.Build`
+only, so the rest of the app needs no edits.
 
 **Known edge cases:**
 - `totalPages = 0` produces empty lists. The UI prevents this via `Pages to print >= 1`.
@@ -430,8 +433,8 @@ Do not upgrade it without checking the licence: 6.5.0 throws `PdfSharpLicenseExc
 | `_fileBox` | TextBox (read-only) | Shows the chosen file's path (always left to right) |
 | `_browseButton` | Button | Opens OpenFileDialog, calls `BrowseButton_Click` |
 | `_dropZone` | Label | Dashed drop hint; highlighted while a file is dragged over the window, greyed during a job |
-| `_englishRadio` / `_arabicRadio` | RadioButton | Document language (Arabic by default). Arabic sets `_reverseCheck` |
-| `_reverseCheck` | CheckBox | "Reverse page order". Drives `DuplexPlan.Build` |
+| `_englishRadio` / `_arabicRadio` | RadioButton | Document language (Arabic by default). Remembered; does not change the page order |
+| `_reverseCheck` | CheckBox | "Reverse page order", a manual override, off at startup. Drives `DuplexPlan.Build` |
 | `_printerCombo` | ComboBox | Installed printers from `PrinterSettings.InstalledPrinters` |
 | `_paperCombo` | ComboBox (DisplayMember = `PaperName`) | Paper sizes for the selected printer; A4 preferred |
 | `_pagesUpDown` | NumericUpDown | Pages to print. Max = detected page count |
@@ -457,7 +460,7 @@ repaints immediately because `Print()` blocks the UI thread. The preview window 
 
 ### 6.2 Event wiring (`WireEvents`)
 
-- Language changes update `_reverseCheck`, then call `UpdateSummary()`.
+- Language changes call `UpdateSummary()` (and Arabic saves the choice); they no longer touch `_reverseCheck`.
 - Printer change calls `LoadPaperSizes()` and then `UpdateSummary()`.
 - The window accepts a dropped file whenever Browse is enabled. Browse and drop both go through
   `OpenFileAsync`, which calls `WordConverter.Check` or `CheckIsPdf`. A refused file leaves the current one loaded.
@@ -572,7 +575,7 @@ report nothing. Network printers are untested.
 | # | Gap | Impact | Suggested fix |
 |---|---|---|---|
 | 1 | No paper result recorded yet | Feed order, back-side orientation and the blank side are unconfirmed (some drivers skip blank pages) | Print a 5-page document |
-| 2 | Arabic order is a hypothesis | Back sides may be misaligned for Arabic | Print a 5-page document; edit `DuplexPlan.Build` |
+| 2 | Standard order for Arabic not yet confirmed on paper | The reversed Arabic order made the user turn the finished stack over by hand (2026-12-22); the fix (standard order) has not been printed yet | Print a 5-page Arabic document |
 | 3 | `Print()` blocks the UI thread | The window does not respond while a pass is sent; cancel from the Windows "Printing" box | Print on a dedicated STA thread with `Invoke` |
 | 4 | Resume is pass-level only | Cancelling during pass 1 reprints all of pass 1 | Store last printed page index per pass and skip printed pages on resume |
 | 6 | Page count can only be lowered | User cannot print pages beyond what was detected | Probably not needed |
@@ -641,8 +644,8 @@ Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`). The result is
 1. Start the app with no `settings.json`. Arabic is selected and the Windows default printer is chosen.
 2. Browse to a 1-page PDF. Page count shows 1. Start should print pass 1 only (no flip prompt).
 3. Browse to a 5-page PDF and choose English. Summary shows front `1, 3, 5` and back `blank, 4, 2` in English mode.
-4. Switch to Arabic. "Reverse page order" turns on. Summary shows front `5, 3, 1` and back `2, 4`.
-5. Still in Arabic mode, set Pages to print to 3. Summary updates to front `3, 1` and back `2`.
+4. Switch to Arabic. "Reverse page order" stays off and the summary is unchanged. Tick it: front `5, 3, 1` and back `2, 4`. Untick it.
+5. Set Pages to print to 3. Summary updates to front `1, 3` and back `blank, 2`.
 6. Click Preview. Sheets show 1 / 2, 3 / 4 and 5 / blank. Previous and Next work. Nothing prints.
 7. Run a full job. Pass 1 prints. Flip prompt appears. Continue enables. Pass 2 prints. Log says "Job complete" and the state file is deleted.
 8. Start a job and click Cancel on the Windows "Printing" box during pass 1. Status says "Cancelled" and no state file is written.

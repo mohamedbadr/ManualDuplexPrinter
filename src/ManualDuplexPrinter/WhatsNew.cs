@@ -16,6 +16,10 @@ public static class WhatsNew
     /// <summary>Every version with notes, newest first. Built on each call, in the current interface language.</summary>
     public static WhatsNewRelease[] Releases =>
     [
+        new(new Version(1, 0, 7),
+        [
+            new("\uE8CB", Strings.WhatsNewArabicOrderTitle, Strings.WhatsNewArabicOrderText),
+        ]),
         new(new Version(1, 0, 6),
         [
             new("\uE8B9", Strings.WhatsNewImagesTitle, Strings.WhatsNewImagesText),

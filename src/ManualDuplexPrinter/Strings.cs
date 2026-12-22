@@ -28,8 +28,8 @@ public static class Strings
     public static string Browse => L("Browse...", "استعراض...");
     public static string English => L("English", "الإنجليزية");
     public static string ArabicDocument => L("Arabic (right-to-left)", "العربية (من اليمين إلى اليسار)");
-    public static string ReverseOrder => L("Reverse page order (Arabic default; check with Preview)",
-        "عكس ترتيب الصفحات (الافتراضي للعربية؛ تحقق بالمعاينة)");
+    public static string ReverseOrder => L("Reverse page order (only if the pages come out in the wrong order)",
+        "عكس ترتيب الصفحات (فقط إذا خرجت الصفحات بترتيب خاطئ)");
     public static string StartJob => L("Start job", "بدء الطباعة");
     public static string Preview => L("Preview", "معاينة");
     public static string Continue => L("Continue (stack flipped)", "متابعة (قلبت الورق)");
@@ -54,7 +54,7 @@ public static class Strings
         $"المرحلة 2 (الظهر): {back}");
 
     private static string Order(bool reversed) =>
-        reversed ? L("reversed (Arabic)", "معكوس (عربي)") : L("standard (English)", "عادي (إنجليزي)");
+        reversed ? L("reversed", "معكوس") : L("standard", "عادي");
 
     public static string None => L("(none)", "(لا يوجد)");
     public static string Blank => L("blank", "فارغة");
@@ -396,16 +396,21 @@ public static class Strings
     public static string WhatsNewImagesText => L(
         "In the PDF Tools menu. Make a PDF from one or more pictures (JPG, PNG, BMP, GIF or TIFF), one per page. Choose the orientation, page size and margin, put the pages in order in the preview, then save: the PDF opens ready to print. No open file is needed.",
         "في قائمة «أدوات PDF». أنشئ ملف PDF من صورة أو أكثر (JPG أو PNG أو BMP أو GIF أو TIFF)، كل صورة في صفحة. اختر اتجاه الصفحة وحجمها والهامش، ورتّب الصفحات في المعاينة، ثم احفظ: يُفتح الملف جاهزاً للطباعة. لا حاجة إلى فتح ملف أولاً.");
+    public static string WhatsNewArabicOrderTitle => L("Arabic documents come out in order", "المستندات العربية تخرج مرتبة");
+    public static string WhatsNewArabicOrderText => L(
+        "Arabic documents now print in the same order as English ones, so the finished pages come out ready, with no need to turn the stack over by hand. \"Reverse page order\" is off by default.",
+        "تُطبع المستندات العربية الآن بترتيب المستندات الإنجليزية نفسه، فتخرج الأوراق جاهزة دون الحاجة إلى قلب الرزمة يدوياً. خيار «عكس ترتيب الصفحات» غير مفعّل افتراضياً.");
+
     public static string WhatsNewDeletePreviewTitle => L("Large page view in Delete pages", "عرض الصفحة مكبّرة في «حذف صفحات»");
     public static string WhatsNewDeletePreviewText => L(
         "Point at a page, or move with the arrow keys, to see it large beside the list, big enough to read. Click the large page to mark it for deleting.",
         "أشر إلى صفحة، أو تنقّل بمفاتيح الأسهم، لتظهر مكبّرة بجانب القائمة بحجم يمكن قراءته. اضغط الصفحة المكبّرة لتحديدها للحذف.");
 
     // ---- Tooltips --------------------------------------------------------
-    public static string DocumentLanguageTip => L("The language of the document. It sets the page order.",
-        "لغة المستند، وهي تحدد ترتيب الصفحات.");
-    public static string ReverseOrderTip => L("Set by the document language. Change it only if the pages come out in the wrong order.",
-        "تضبطه لغة المستند. غيّره فقط إذا خرجت الصفحات بترتيب خاطئ.");
+    public static string DocumentLanguageTip => L("The language of the document. Arabic and English print in the same order.",
+        "لغة المستند. تُطبع العربية والإنجليزية بالترتيب نفسه.");
+    public static string ReverseOrderTip => L("Off by default. Turn it on only if the finished pages come out in the wrong order on your printer.",
+        "غير مفعّل افتراضياً. فعّله فقط إذا خرجت الأوراق المطبوعة بترتيب خاطئ على طابعتك.");
     public static string PrinterTip => L("The printer that gets both passes.", "الطابعة التي تُرسل إليها المرحلتان.");
     public static string PaperTip => L("The size of the paper loaded in the printer.", "حجم الورق الموجود في الطابعة.");
     public static string PagesTip => L("Counted from the first page. Lower it to print only the start of the document.",
